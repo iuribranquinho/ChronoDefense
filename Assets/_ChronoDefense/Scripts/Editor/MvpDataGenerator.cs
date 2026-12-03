@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace ChronoDefense.Editor
 {
-    public static class MvpDataGenerator
+    public static partial class MvpDataGenerator
     {
         const string Root = "Assets/_ChronoDefense/Data";
         const string E1 = Root + "/E1";
@@ -313,7 +313,18 @@ namespace ChronoDefense.Editor
         }
 
         // ---------------- Ondas da Fase 10 (GDD §9.2, exato) ----------------
-        public enum E { Wolf, Tiger, Rhino, Mammoth }
+        public enum E
+        {
+            Wolf, Tiger, Rhino, Mammoth, Alpha, Giant, ArmoredRhino, Locust, SnowTiger, TerrorBird, Glyptodon, Hyena,
+            // Era 2 — Antiguidade (MvpDataGenerator.Era2.cs)
+            Spearman, Chariot, Scorpion, Mummy, Hoplite, Harpy, Gaul, Legionary, Testudo, WarElephant, Shade,
+            // Era 3 — Idade Média (MvpDataGenerator.Era3.cs)
+            Raider, Berserker, DuneRaider, Crow, ManAtArms, Knight, HorseArcher, PlagueRat, Archer, SiegeRam, SiegeTower, Shinobi,
+            // Era 4 — Idade Moderna (MvpDataGenerator.Era4.cs)
+            Pikeman, Censor, Musketeer, Pirate, Ornithopter, Homunculus, ClockworkSoldier, BronzeGolem, SteamCrawler, CannonCart, Galleon,
+            // Era 5 — Contemporânea & Futuro (MvpDataGenerator.Era5.cs)
+            Rifleman, Grenadier, Agent, Drone, Worker, Mutant, CyberSoldier, Tank, Zeppelin, MechWalker, DataWraith,
+        }
         public static readonly (E type, int count)[][] Level10Waves =
         {
             new[] { (E.Wolf, 8) },
@@ -328,7 +339,7 @@ namespace ChronoDefense.Editor
             new[] { (E.Mammoth, 1), (E.Wolf, 6) },
         };
 
-        [MenuItem("Tools/Chrono/Gerar dados do MVP (Era 1 · Cap. 1)")]
+        [MenuItem("Tools/Chrono/Gerar dados do MVP (Era 1 · Cap. 1)")]   // gera a Era 1 inteira (100 fases) desde 29/11
         public static void Generate()
         {
             // Valida os layouts antes de gravar qualquer asset (GDD §10.7)
@@ -360,6 +371,7 @@ namespace ChronoDefense.Editor
                 var enemies = BuildEnemies(out var hunter);
                 var mammothBoss = BuildMammothBoss(enemies[E.Wolf]);
                 var krogHero = BuildKrogHero();
+                var garaHero = BuildGaraHero();
                 var towers = BuildTowers();
                 var layouts = new LevelLayoutSO[Layouts.Length];
                 for (int k = 0; k < Layouts.Length; k++) layouts[k] = BuildLayout(Layouts[k]);
@@ -370,6 +382,27 @@ namespace ChronoDefense.Editor
                 era.Theme = theme;
                 if (era.Levels == null || era.Levels.Length != BalanceFormulas.LevelsPerEra)
                     era.Levels = new LevelDataSO[BalanceFormulas.LevelsPerEra];
+
+                BossDataSO[] chapterBosses = BuildChapterBosses(enemies, mammothBoss);
+                for (int L = 11; L <= BalanceFormulas.LevelsPerEra; L++)
+                {
+                    int c = BalanceFormulas.ChapterOf(L), p = BalanceFormulas.ChapterPosition(L);
+                    ChapterDef ch = Chapters[c - 1];
+                    bool bossLevel = p == 10;
+                    var level = GetOrCreate<LevelDataSO>($"{E1}/Levels/LVL_{L:000}.asset");
+                    level.GlobalIndex = L;
+                    level.Era = era;
+                    level.Layout = layouts[LayoutFor(L)];
+                    level.Biome = ch.Biomes[p - 1];
+                    level.Boss = bossLevel ? chapterBosses[c - 1] : null;
+                    level.Waves = bossLevel ? BuildChapterBossWaves(L, ch, enemies, chapterBosses[c - 1]) : BuildChapterWaves(L, ch, enemies);
+                    level.StartGoldOverride = -1;
+                    level.Lives = 20;
+                    level.UnlocksHero = L == 60 ? garaHero : null;   // vencer a Fera do cap. 6 liberta a Gara (Bíblia §5.1)
+                    level.Rewards = default;
+                    EditorUtility.SetDirty(level);
+                    era.Levels[L - 1] = level;
+                }
 
                 for (int L = 1; L <= 10; L++)
                 {
@@ -397,12 +430,17 @@ namespace ChronoDefense.Editor
                 if (campaign.Heroes == null || campaign.Heroes.Length != 22)
                     campaign.Heroes = new HeroDataSO[22];
                 campaign.Heroes[0] = krogHero;
+                campaign.Heroes[1] = garaHero;   // resgatada na fase 60 (Bíblia §5.1)
                 campaign.Towers = towers;
+                BuildEra2(campaign, theme, layouts);   // Antiguidade, fases 101–200 (MvpDataGenerator.Era2.cs)
+                BuildEra3(campaign, theme, layouts);   // Idade Média, fases 201–300 (MvpDataGenerator.Era3.cs)
+                BuildEra4(campaign, theme, layouts);   // Idade Moderna, fases 301–400 (MvpDataGenerator.Era4.cs)
+                BuildEra5(campaign, theme, layouts);   // Contemporânea & Futuro, fases 401–500 (MvpDataGenerator.Era5.cs)
                 EditorUtility.SetDirty(campaign);
             }
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log($"[MVP] Dados da Era 1 · Capítulo 1 gerados em {Root}. 5 layouts (sem bases), alcance exigido {reach:0.00} m.");
+            Debug.Log($"[MVP] Dados das 5 eras (500 fases, 50 chefes, 22 heróis) gerados em {Root}. 5 layouts (sem bases), alcance exigido {reach:0.00} m.");
         }
 
         // ---------------- Tema (Bíblia §4.1) ----------------
@@ -434,6 +472,300 @@ namespace ChronoDefense.Editor
             return t;
         }
 
+        // ---------------- Capítulos 2–10 da Era 1 (Bíblia §2.2, §4.1, §6.2 · 29/11) ----------------
+        // Cada capítulo apresenta um inimigo novo (fases 1–3), mistura com os anteriores (4–6), tem o pico (7–8),
+        // um respiro (9) e o chefe (10). Ondas PROVISÓRIAS: orçamento de "ameaça" por onda, a calibrar jogando.
+        public readonly struct ChapterDef
+        {
+            public readonly E New, SupportA, SupportB;
+            public readonly GroundStyle[] Biomes;   // fases 1..10
+            public ChapterDef(E n, E a, E b, GroundStyle[] biomes) { New = n; SupportA = a; SupportB = b; Biomes = biomes; }
+        }
+
+        static readonly GroundStyle[] TundraGelada =
+            { GroundStyle.Highland, GroundStyle.Highland, GroundStyle.Highland, GroundStyle.Tundra, GroundStyle.Tundra,
+              GroundStyle.Tundra, GroundStyle.Tundra, GroundStyle.Highland, GroundStyle.Meadow, GroundStyle.Tundra };
+        static readonly GroundStyle[] EstepeGlacial =
+            { GroundStyle.Savanna, GroundStyle.Savanna, GroundStyle.Savanna, GroundStyle.Meadow, GroundStyle.Meadow,
+              GroundStyle.Savanna, GroundStyle.Highland, GroundStyle.Highland, GroundStyle.Meadow, GroundStyle.Tundra };
+        static readonly GroundStyle[] CrescenteFertil =
+            { GroundStyle.Meadow, GroundStyle.Meadow, GroundStyle.Forest, GroundStyle.Forest, GroundStyle.Savanna,
+              GroundStyle.Savanna, GroundStyle.Desert, GroundStyle.Desert, GroundStyle.Meadow, GroundStyle.Desert };
+        static readonly GroundStyle[] Cavernas =
+            { GroundStyle.Highland, GroundStyle.Highland, GroundStyle.Highland, GroundStyle.Tundra, GroundStyle.Highland,
+              GroundStyle.Tundra, GroundStyle.Highland, GroundStyle.Tundra, GroundStyle.Meadow, GroundStyle.Tundra };
+
+        /// <summary>Índice = capítulo − 1 (o capítulo 1 usa as tabelas da estrada da saga acima).</summary>
+        public static readonly ChapterDef[] Chapters =
+        {
+            default,
+            new ChapterDef(E.SnowTiger, E.Wolf, E.Alpha, TundraGelada),            // 2 · chefe: Matilha Dente-de-Sabre
+            new ChapterDef(E.Hyena, E.SnowTiger, E.Alpha, TundraGelada),           // 3 · Urso-das-Cavernas
+            new ChapterDef(E.Rhino, E.Hyena, E.ArmoredRhino, EstepeGlacial),       // 4 · Rinoceronte-Lanudo
+            new ChapterDef(E.TerrorBird, E.Wolf, E.Rhino, EstepeGlacial),          // 5 · Terror Alado
+            new ChapterDef(E.Locust, E.TerrorBird, E.Hyena, EstepeGlacial),        // 6 · Nuvem de Gafanhotos (Gara)
+            new ChapterDef(E.Glyptodon, E.Rhino, E.ArmoredRhino, CrescenteFertil), // 7 · Gliptodonte
+            new ChapterDef(E.Giant, E.Glyptodon, E.Tiger, CrescenteFertil),        // 8 · Megatério
+            new ChapterDef(E.Alpha, E.TerrorBird, E.Glyptodon, Cavernas),          // 9 · Leão-das-Cavernas
+            new ChapterDef(E.Giant, E.ArmoredRhino, E.Locust, Cavernas),           // 10 · Fera Primordial da Entropia
+        };
+
+        /// <summary>Ameaça de um inimigo em "lobos" (vida efetiva com armadura, escudo, reforço e camadas ÷ 70, ajustada pela velocidade).</summary>
+        public static float Threat(EnemyDataSO e, int depth = 0)
+        {
+            if (e == null) return 0f;
+            float hp = e.BaseHp * (1f + e.Armor / 100f);
+            if (e.HasTrait(EnemyTraits.Shield)) hp *= 1.5f;
+            if (e.HasTrait(EnemyTraits.Fortified)) hp *= 2f;
+            float t = hp / 70f;
+            // Velocidade pesa (30/11, robô de balanceamento): rápido fica menos tempo no alcance das torres. Voador só é
+            // atingido por parte dos campeões e não é segurado pelos soldados. Referência: o lobo (2,2 m/s) ≈ 1.
+            float v = Mathf.Max(0.3f, e.Speed) / 2.2f;
+            t *= Mathf.Pow(v, v >= 1f ? 0.8f : 0.5f);   // lento e blindado ainda aguenta muito tiro: desconta menos
+            if (e.HasTrait(EnemyTraits.Flying)) t *= 1.3f;
+            if (e.HasTrait(EnemyTraits.Camo)) t *= 1.8f;   // só quem detecta camuflagem acerta
+            if (e.Child != null && e.ChildCount > 0 && depth < 4) t += e.ChildCount * Threat(e.Child, depth + 1);
+            return t;
+        }
+
+        static int WaveCountFor(int p) => p <= 3 ? 12 : p <= 6 ? 14 : p <= 8 ? 16 : 12;
+
+        /// <summary>Ondas de uma fase comum dos capítulos 2–10 (PROV).</summary>
+        static WaveDataSO[] BuildChapterWaves(int L, ChapterDef ch, Dictionary<E, EnemyDataSO> enemies, int waveCount = 0, int pIntensity = 0)
+        {
+            int p = BalanceFormulas.ChapterPosition(L);
+            int pi = pIntensity > 0 ? pIntensity : p;
+            if (waveCount <= 0) waveCount = WaveCountFor(p);
+            float newShare = pi <= 3 ? 0.35f : pi <= 6 ? 0.30f : pi <= 8 ? (L > 100 && BalanceFormulas.ChapterOf(L) % 10 == 0 ? 0.24f : L > 80 ? 0.30f : 0.40f) : 0.20f;   // pico menor depois da Era 1
+            EnemyDataSO fresh = enemies[ch.New], a = enemies[ch.SupportA], b = enemies[ch.SupportB];
+            EnemyDataSO wolf = FillerFor(L, enemies);
+            var waves = new WaveDataSO[waveCount];
+            var groups = new List<SpawnGroup>(4);
+            for (int w = 1; w <= waveCount; w++)
+            {
+                groups.Clear();
+                // Orçamento de ameaça: cresce com a onda, a posição no capítulo e o capítulo (as melhorias T3–T5 abrem
+                // com os capítulos e precisam de inimigos grandes para valer a pena)
+                // ondas 13–16 (só nas fases-pico 7–8) quase não crescem (+25%/onda): o robô perdia todas as 20 vidas nelas por
+                // excesso de tropa leve no fim (eras 4–5, cap. 9, 16, 19, 20, 30, 38), não por falta de torre certa
+                float wEff = w <= 12 ? w : 12f + (w - 12) * 0.25f;
+                float budget = (5f + 1.3f * wEff) * (1f + 0.04f * (pi - 1)) * (1f + 0.35f * (ChapterRamp(L) - 1f)) * EraBudget(L);
+                float delay = 0f;
+                bool freshOn = w >= (pi <= 3 ? 3 : 1);
+                float spent = 0f;
+                spent += AddShare(groups, fresh, freshOn ? newShare * budget : 0f, ref delay);
+                spent += AddShare(groups, a, 0.18f * budget, ref delay);
+                spent += AddShare(groups, b, w >= waveCount / 2 ? 0.14f * budget : 0f, ref delay);
+                // base: metade "pesada" e metade tropa leve quando a base da era é blindada (robô: só blindados vazavam
+                // por resistência; só tropa leve vazava por quantidade)
+                EnemyDataSO light = LightBaseFor(L, enemies);
+                float rest = System.Math.Max(1f, budget - spent);
+                if (light != null && light != wolf) { AddShare(groups, light, rest * 0.5f, ref delay); rest *= 0.5f; }
+                AddShare(groups, wolf, rest, ref delay);
+                waves[w - 1] = Wave(L, w, groups.ToArray());
+            }
+            return waves;
+        }
+
+        /// <summary>
+        /// Inimigo de base que completa o orçamento da onda. Pré-História: lobo. Antiguidade: lanceiro, depois carro de
+        /// hoplita (cap. 16–20), sempre meio a meio com a tropa leve, para o fim da era não virar 50 lanceiros por onda. Carros de
+        /// guerra (rápidos) como base vazavam demais no robô de balanceamento.
+        /// </summary>
+        static EnemyDataSO FillerFor(int L, Dictionary<E, EnemyDataSO> enemies)
+        {
+            int c = BalanceFormulas.ChapterOf(L);
+            if (BalanceFormulas.EraOf(L) == 5 && enemies.ContainsKey(E.Rifleman))
+                return c >= 45 ? enemies[E.CyberSoldier] : enemies[E.Rifleman];
+            if (BalanceFormulas.EraOf(L) == 4 && enemies.ContainsKey(E.Pikeman))
+                return c >= 35 ? enemies[E.Musketeer] : enemies[E.Pikeman];
+            if (BalanceFormulas.EraOf(L) == 3 && enemies.ContainsKey(E.Raider))
+                return c >= 25 ? enemies[E.ManAtArms] : enemies[E.Raider];
+            if (BalanceFormulas.EraOf(L) < 2 || !enemies.ContainsKey(E.Spearman)) return enemies[E.Wolf];
+            return c >= 16 ? enemies[E.Hoplite] : enemies[E.Spearman];
+        }
+
+        /// <summary>Tropa leve de base de cada era (lobo, lanceiro, saqueador, piqueiro, fuzileiro).</summary>
+        static EnemyDataSO LightBaseFor(int L, Dictionary<E, EnemyDataSO> enemies)
+        {
+            switch (BalanceFormulas.EraOf(L))
+            {
+                case 2: return enemies.TryGetValue(E.Spearman, out var a) ? a : null;
+                case 3: return enemies.TryGetValue(E.Raider, out var b) ? b : null;
+                case 4: return enemies.TryGetValue(E.Pikeman, out var c) ? c : null;
+                case 5: return enemies.TryGetValue(E.Rifleman, out var d) ? d : null;
+                default: return null;
+            }
+        }
+
+        /// <summary>
+        /// "Capítulo efetivo" do orçamento de ondas. Era 1: o próprio capítulo (1..10). Eras seguintes recomeçam a rampa
+        /// (o ouro inicial volta a 300 na fase 1 da era e os inimigos já valem 1,25× pela pressão da era, GDD §8.2),
+        /// e sobem mais devagar (robô de balanceamento, 30/11): cap. 11 = 1, cap. 20 = 6,4.
+        /// </summary>
+        public static float ChapterRamp(int L)
+        {
+            int c = BalanceFormulas.ChapterOf(L);
+            if (BalanceFormulas.EraOf(L) <= 1) return c;
+            int inEra = (c - 1) % 10 + 1;
+            // a pressão da era (GDD §8.2: +25% por era) já endurece os inimigos; a rampa sobe mais devagar nas eras 3+
+            int era = BalanceFormulas.EraOf(L);
+            return 1f + (era == 2 ? 0.5f : era == 3 ? 0.35f : 0.15f) * (inEra - 1);
+        }
+
+        /// <summary>
+        /// Orçamento das ondas por era. A vida dos inimigos cresce com a pressão da era (GDD §8.2: ×1,25 / ×1,5 / ×1,75 / ×2
+        /// além da potência), mas o ouro por abate não: nas eras 4 e 5 as ondas trazem menos inimigos (robô, 30/11).
+        /// </summary>
+        public static float EraBudget(int L)
+        {
+            int era = BalanceFormulas.EraOf(L);
+            // fim da Era 4 (cap. 38–40) e toda a Era 5 um pouco mais leves: o robô perdia as 20 vidas por quantidade
+            if (era <= 3) return 1f;
+            if (era == 4)
+            {
+                int c = BalanceFormulas.ChapterOf(L);
+                // fases-pico 7–8 do capítulo 40 (16 ondas): a 398 perdia nas ondas 12–16 por quantidade (robô, 30/11)
+                if (c >= 40 && BalanceFormulas.ChapterPosition(L) >= 7 && BalanceFormulas.ChapterPosition(L) <= 8) return 0.6f;
+                return c >= 40 ? 0.68f : c >= 38 ? 0.76f : 0.85f;
+            }
+            return 0.58f;
+        }
+
+        /// <summary>Põe N do inimigo para gastar <paramref name="share"/> de ameaça; devolve o que gastou.</summary>
+        static float AddShare(List<SpawnGroup> groups, EnemyDataSO e, float share, ref float delay)
+        {
+            if (e == null || share <= 0f) return 0f;
+            float t = Mathf.Max(0.2f, Threat(e));
+            int n = Mathf.FloorToInt(share / t);
+            if (n == 0 && share >= t * 0.6f) n = 1;
+            if (n <= 0) return 0f;
+            if (e.HasTrait(EnemyTraits.Light) && e.HasTrait(EnemyTraits.Flying)) n = Mathf.Max(n, 6);   // enxame voador (gafanhotos): sempre em bando
+            for (int i = 0; i < groups.Count; i++)
+                if (groups[i].Enemy == e)
+                {
+                    SpawnGroup g = groups[i];   // mesmo inimigo já na onda (ex.: lobos de apoio e lobos de base): soma no grupo
+                    g.Count += n;
+                    groups[i] = g;
+                    return n * t;
+                }
+            groups.Add(Group(e, n, delay));
+            delay += e.Mass >= 80f ? 4f : 2.5f;
+            return n * t;
+        }
+
+        /// <summary>Fase de chefe dos capítulos 2–10: 9 ondas de pico e o chefe com escolta do inimigo do capítulo.</summary>
+        static WaveDataSO[] BuildChapterBossWaves(int L, ChapterDef ch, Dictionary<E, EnemyDataSO> enemies, BossDataSO boss)
+        {
+            // ondas 1–9 com a intensidade da fase 8 (pico) até a Era 1; depois, da fase 6: o robô perdia as fases 200, 300 e
+            // 400 nas ondas antes do chefe, não no chefe
+            // chefe camuflado (470, 490): as torres sem detecção não ajudam nele, então as ondas antes dele vêm mais leves
+            // (intensidade da fase 5) e a escolta pela metade (robô, 30/11: a 470 perdia 10 vidas nas ondas 5–9)
+            bool camoBoss = boss.HasTrait(EnemyTraits.Camo) && L > 100;
+            WaveDataSO[] early = BuildChapterWaves(L, ch, enemies, 10, L > 100 ? (camoBoss ? 5 : 6) : 8);
+            var last = early[9];
+            last.Groups = new[]
+            {
+                Group(boss, 1, 0f),
+                // capítulo final da era (20, 30, 40, 50): escolta pela metade — o chefe já fecha a era (robô)
+                Group(enemies[ch.New], (BalanceFormulas.ChapterOf(L) % 10 == 0 && L > 100) || camoBoss
+                    ? Mathf.Max(1, EscortCount(enemies[ch.New]) / 2) : EscortCount(enemies[ch.New]), 3f),
+            };
+            EditorUtility.SetDirty(last);
+            return early;
+        }
+
+        /// <summary>Escolta do chefe: ~12 lobos de ameaça (1 mamute, 4 tigres, 12 gafanhotos…).</summary>
+        static int EscortCount(EnemyDataSO e) =>
+            e.HasTrait(EnemyTraits.Light) && e.HasTrait(EnemyTraits.Flying) ? 12 : Mathf.Clamp(Mathf.RoundToInt(12f / Mathf.Max(0.2f, Threat(e))), 1, 12);
+
+        static BossDataSO Boss(string file, int id, string title, float hpBase, float armor, float mr, float speed, EnemyTraits extra, params BossPhase[] phases) =>
+            BossAt(E1, file, id, title, hpBase, armor, mr, speed, extra, phases);
+
+        static BossDataSO BossAt(string folder, string file, int id, string title, float hpBase, float armor, float mr, float speed, EnemyTraits extra, params BossPhase[] phases)
+        {
+            var b = GetOrCreate<BossDataSO>($"{folder}/Bosses/{file}.asset");
+            hpBase *= ChapterBossHpTune * BossTune(id);
+            b.Id = id;
+            b.Title = title;
+            b.HpBase = hpBase;
+            b.BaseHp = hpBase;
+            b.Armor = armor;
+            b.MagicResist = mr;
+            b.Speed = speed;
+            b.Mass = 200f;
+            b.Traits = EnemyTraits.Boss | extra;
+            b.LeakWeight = 999;
+            b.GoldOverride = BalanceFormulas.BossKillGold;
+            b.Child = null;
+            b.ChildCount = 0;
+            b.Phases = phases;
+            EditorUtility.SetDirty(b);
+            return b;
+        }
+
+        /// <summary>Vida dos chefes dos capítulos 2+ (robô de balanceamento, 30/11: perdia quase todas as fases de chefe).</summary>
+        public const float ChapterBossHpTune = 0.65f;
+
+        /// <summary>
+        /// Ajuste fino por chefe (robô de balanceamento, 30/11): os que chegavam ao Núcleo com o jogador mediano
+        /// (sem Poderes) perdem 20% da vida. Continuam os mais difíceis da sua era.
+        /// </summary>
+        static float BossTune(int id)
+        {
+            switch (id)
+            {
+                case 10100: return 0.65f;
+                case 10250: return 0.55f;
+                case 10490: return 0.4f;    // camuflado + 4 escudos
+                case 10200: return 0.45f;   // Colosso de Rodes (final da Era 2)
+                case 10470: return 0.38f;   // submarino camuflado e blindado: o robô perdia 10 vidas só nele (30/11)
+                case 10300: case 10400: case 10500: return 0.6f;   // finais de era   // submarino (camuflado, salta) e a Entropia final: ainda pedem Poderes
+                case 10270: case 10450: return 0.8f;
+                default: return 1f;
+            }
+        }
+
+        static BossPhase Summon(float at, EnemyDataSO who, int n) => new BossPhase { HpThreshold = at, Action = BossAction.Summon, SummonType = who, SummonCount = n };
+        static BossPhase ShieldAt(float at, float fraction) => new BossPhase { HpThreshold = at, Action = BossAction.Shield, Value = fraction };
+        static BossPhase RegenBelow(float at, float every, float fraction) => new BossPhase { HpThreshold = at, Action = BossAction.Regen, Interval = every, Value = fraction };
+        static BossPhase StunEvery(float every, float seconds, float at = 1f) => new BossPhase { HpThreshold = at, Action = BossAction.StunTowers, Interval = every, Value = seconds };
+
+        /// <summary>Chefes das fases 20–100 (Bíblia §6.2). Índice = capítulo − 1 (o 1 é o Mamute-Lanudo Alfa).</summary>
+        static BossDataSO[] BuildChapterBosses(Dictionary<E, EnemyDataSO> e, BossDataSO mammoth)
+        {
+            return new[]
+            {
+                mammoth,
+                Boss("BOS_020_SabreToothPack", 10020, "Matilha Dente-de-Sabre", 3600f, 20f, 0f, 0.7f, EnemyTraits.Camo,
+                     Summon(0.66f, e[E.SnowTiger], 3), Summon(0.33f, e[E.SnowTiger], 3)),
+                Boss("BOS_030_CaveBear", 10030, "Urso-das-Cavernas", 4500f, 40f, 0f, 0.55f, EnemyTraits.None,
+                     RegenBelow(0.5f, 4f, 0.03f)),
+                Boss("BOS_040_WoollyRhino", 10040, "Rinoceronte-Lanudo", 5000f, 60f, 0f, 0.6f, EnemyTraits.None,
+                     StunEvery(10f, 2f), Summon(0.5f, e[E.Rhino], 2)),
+                Boss("BOS_050_TerrorBird", 10050, "Terror Alado", 3500f, 0f, 20f, 0.9f, EnemyTraits.Flying,
+                     Summon(0.5f, e[E.TerrorBird], 4)),
+                Boss("BOS_060_LocustCloud", 10060, "Nuvem de Gafanhotos da Seca", 3000f, 0f, 0f, 0.8f, EnemyTraits.Flying,
+                     Summon(0.75f, e[E.Locust], 12), Summon(0.5f, e[E.Locust], 12), Summon(0.25f, e[E.Locust], 12)),
+                Boss("BOS_070_Glyptodon", 10070, "Gliptodonte", 5500f, 80f, 0f, 0.5f, EnemyTraits.None,
+                     ShieldAt(0.75f, 0.3f), ShieldAt(0.5f, 0.3f), ShieldAt(0.25f, 0.3f)),
+                Boss("BOS_080_Megatherium", 10080, "Megatério", 9000f, 30f, 0f, 0.35f, EnemyTraits.None,
+                     StunEvery(14f, 1.5f, 0.6f)),
+                Boss("BOS_090_CaveLion", 10090, "Leão-das-Cavernas", 6000f, 20f, 0f, 0.8f, EnemyTraits.None,
+                     Summon(0.8f, e[E.Hyena], 6), Summon(0.6f, e[E.Hyena], 6), Summon(0.4f, e[E.Hyena], 6), Summon(0.2f, e[E.Hyena], 6)),
+                Boss("BOS_100_PrimordialBeast", 10100, "Fera Primordial da Entropia", 10500f, 50f, 20f, 0.45f, EnemyTraits.None,
+                     StunEvery(12f, 2f), Summon(0.66f, e[E.Giant], 2), ShieldAt(0.5f, 0.25f), RegenBelow(0.33f, 5f, 0.02f), Summon(0.33f, e[E.Alpha], 4)),
+            };
+        }
+
+        static int LayoutFor(int L)
+        {
+            int p = BalanceFormulas.ChapterPosition(L), c = BalanceFormulas.ChapterOf(L);
+            if (p == 10) return 4;                                 // chefe: Padrão Matriz
+            if (c == 1) return LevelLayout[p - 1];
+            return (LevelLayout[p - 1] + c) % 4;                   // os 4 traçados comuns giram entre capítulos
+        }
+
         // ---------------- Inimigos (GDD §9.2) ----------------
         static Dictionary<E, EnemyDataSO> BuildEnemies(out EnemyDataSO hunter)
         {
@@ -443,13 +775,43 @@ namespace ChronoDefense.Editor
                 [E.Tiger] = Enemy("CRP_E1_SabreTiger",     102, 180f, 15f, 0f, 1.6f, 30f),
                 [E.Rhino] = Enemy("CRP_E1_WoollyRhino",    103, 450f, 40f, 0f, 0.9f, 80f),
             };
+            // Camadas (estilo BTD6, 29/11): ao morrer, soltam inimigos menores no mesmo ponto do caminho.
+            // Lobo Alfa → 3 lobos (a "bexiga com bexigas dentro" da Pré-História).
+            // Mamute-Lanudo → 2 rinocerontes: o "dirigível" comum da Era 1, lento, enorme e blindado.
+            d[E.Alpha] = Layered(Enemy("CRP_E1_AlphaWolf",    105, 220f, 5f, 0f, 1.9f, 30f), d[E.Wolf], 3);
+            d[E.Giant] = Layered(Enemy("CRP_E1_WoollyMammoth", 106, 1400f, 30f, 0f, 0.6f, 200f), d[E.Rhino], 2);
+            d[E.Giant].LeakWeight = 2;
+            // Reforçado (BTD6 "Fortified"): vida dobrada e anel de placas de ferro no chão. Aparece no fim das fases 6+.
+            d[E.ArmoredRhino] = Enemy("CRP_E1_ArmoredRhino", 107, 450f, 40f, 0f, 0.9f, 80f);
+            d[E.ArmoredRhino].Traits = EnemyTraits.Fortified;
+            d[E.ArmoredRhino].GoldOverride = 40;
+
+            // Capítulos 2–10 (Bíblia §6.1, 29/11): um tipo novo por capítulo
+            d[E.SnowTiger] = Enemy("CRP_E1_SnowTiger", 109, 180f, 15f, 0f, 1.7f, 30f);    // camuflado na neve (cap. 2)
+            d[E.SnowTiger].Traits = EnemyTraits.Camo;
+            d[E.Hyena] = Enemy("CRP_E1_CaveHyena", 112, 90f, 0f, 0f, 2.8f, 10f);          // rápida (cap. 3)
+            d[E.TerrorBird] = Enemy("CRP_E1_TerrorBird", 110, 140f, 0f, 10f, 1.9f, 30f); // voadora (cap. 5): segue a pista, mas soldados não seguram
+            d[E.TerrorBird].Traits = EnemyTraits.Flying;
+            d[E.Locust] = Enemy("CRP_E1_Locust", 108, 25f, 0f, 0f, 2.4f, 5f);            // enxame voador (cap. 6)
+            d[E.Locust].Traits = EnemyTraits.Flying | EnemyTraits.Light;
+            d[E.Locust].GoldOverride = 1;
+            d[E.Glyptodon] = Enemy("CRP_E1_Glyptodon", 111, 320f, 60f, 0f, 0.8f, 80f);   // carapaça com escudo (cap. 7)
+            d[E.Glyptodon].Traits = EnemyTraits.Shield | EnemyTraits.Armored;
             hunter = Enemy("CRP_E1_CorruptedHunter", 104, 120f, 0f, 0f, 2.0f /* PROV */, 10f);
             return d;
         }
 
-        static EnemyDataSO Enemy(string file, int id, float hp, float armor, float mr, float speed, float mass)
+        static EnemyDataSO Layered(EnemyDataSO parent, EnemyDataSO child, int count)
         {
-            var e = GetOrCreate<EnemyDataSO>($"{E1}/Enemies/{file}.asset");
+            parent.Child = child;
+            parent.ChildCount = count;
+            EditorUtility.SetDirty(parent);
+            return parent;
+        }
+
+        static EnemyDataSO Enemy(string file, int id, float hp, float armor, float mr, float speed, float mass, string folder = E1)
+        {
+            var e = GetOrCreate<EnemyDataSO>($"{folder}/Enemies/{file}.asset");
             e.Id = id;
             e.BaseHp = hp;
             e.Armor = armor;
@@ -459,6 +821,8 @@ namespace ChronoDefense.Editor
             e.Traits = EnemyTraits.None;
             e.LeakWeight = 1;
             e.GoldOverride = -1;                  // ceil(HP/20): 4 · 9 · 23 · 6
+            e.Child = null;                       // Layered() liga as camadas depois
+            e.ChildCount = 0;
             EditorUtility.SetDirty(e);
             return e;
         }
@@ -532,6 +896,50 @@ namespace ChronoDefense.Editor
             return h;
         }
 
+        /// <summary>
+        /// Gara, a Guardiã do Neolítico (Bíblia §5.1): controle e dano perfurante. Habilidade "Raízes do Sedentarismo":
+        /// espinhos brotam no caminho, atordoam por 3 s e deixam um campo de dano verdadeiro (perfurante) por 6 s.
+        /// PROV: números a calibrar. Atordoa os 5 inimigos mais adiantados no raio de 2,5 m (SkillEffect.MaxTargets).
+        /// </summary>
+        static HeroDataSO BuildGaraHero()
+        {
+            var s = GetOrCreate<SkillDataSO>($"{E1}/Heroes/SKL_02_SedentaryRoots.asset");
+            s.Id = 2;
+            s.Cooldown = 32f;
+            s.CastTime = 0.3f;
+            s.Targeting = SkillTargeting.Point;
+            s.Radius = 2.5f;
+            s.Length = 0f;
+            s.Duration = 6f;
+            s.Effects = new[]
+            {
+                new SkillEffect { Type = EffectType.Stun, DamageType = DamageType.Physical, Duration = 3f, BossMultiplier = 0.5f, MaxTargets = 5 },
+                new SkillEffect { Type = EffectType.DoT, DamageType = DamageType.True, Magnitude = 30f,
+                                  Duration = 6f, TickInterval = 0.5f, BossMultiplier = 1f },
+            };
+            EditorUtility.SetDirty(s);
+
+            var h = GetOrCreate<HeroDataSO>($"{E1}/Heroes/HER_02_Gara.asset");
+            h.Id = 2;
+            h.Era = 1;
+            h.UnlockLevel = 60;
+            h.SummonCost = 230;
+            h.MaxHp = 1000f;
+            h.Armor = 15f;
+            h.MagicResist = 10f;
+            h.AttackType = DamageType.Physical;
+            h.AttackDamage = 32f;
+            h.AttackInterval = 1.0f;
+            h.AttackRange = KrogAttackRange;
+            h.AttackHits = 1;
+            h.GuardRadius = BalanceFormulas.DefaultGuardRadius;
+            h.MassClass = 30f;
+            h.Skill = s;
+            h.Sensitivity = SensitivityFlags.None;
+            EditorUtility.SetDirty(h);
+            return h;
+        }
+
         // ---------------- Torres (GDD §7.1, §7.3) ----------------
         static TowerDataSO[] BuildTowers()
         {
@@ -546,6 +954,9 @@ namespace ChronoDefense.Editor
 
             FillMarksmanTiers(marksman);
             FillLauncherTiers(launcher);
+            FillAlchemistTiers(alchemist);
+            FillGuardTiers(guard);
+            EditorUtility.SetDirty(alchemist);
 
             EditorUtility.SetDirty(guard);
             EditorUtility.SetDirty(marksman);
@@ -603,6 +1014,19 @@ namespace ChronoDefense.Editor
             Fill(t, 2, 0, Mods(Add(StatId.Range, 1.0f)));
             Fill(t, 2, 1, Mods(Add(StatId.Range, 0.5f), Add(StatId.CritChance, 0.10f)));
             t.Paths[2].Tiers[1].GrantsCamoDetection = true;
+            // T3–T5 (29/11, PROV; temas do GDD §7.2). Os Adds somam antes dos Muls: (base + ΣAdd) × ΠMul.
+            Fill(t, 0, 2, Mods(Add(StatId.Damage, 25f), Add(StatId.ArmorIgnore, 0.2f)));
+            Fill(t, 0, 3, Mods(Mul(StatId.Damage, 1.8f), Add(StatId.Range, 1f)));
+            // T5 Sniper de Elite: ~600 F por tiro, mais lento, ignora 50% da armadura
+            Fill(t, 0, 4, Mods(Add(StatId.Damage, 300f), Mul(StatId.Interval, 1.6f), Add(StatId.ArmorIgnore, 0.3f), Add(StatId.Range, 2f)));
+            Fill(t, 1, 2, Mods(Mul(StatId.Interval, 0.75f), Add(StatId.Damage, 4f)));
+            Fill(t, 1, 3, Mods(Mul(StatId.Interval, 0.7f), Add(StatId.Damage, 6f)));
+            // T5 Chuva de Flechas: rajada que espalha em área (equivalente aos 6 projéteis)
+            Fill(t, 1, 4, Mods(Mul(StatId.Interval, 0.6f), Add(StatId.Damage, 10f), Add(StatId.SplashRadius, 1.2f)));
+            Fill(t, 2, 2, Mods(Add(StatId.Range, 1.5f), Add(StatId.CritChance, 0.10f)));
+            Fill(t, 2, 3, Mods(Add(StatId.CritChance, 0.15f), Add(StatId.Damage, 10f)));
+            // T5 Marca do Caçador: críticos frequentes e perfuração de armadura
+            Fill(t, 2, 4, Mods(Add(StatId.CritChance, 0.25f), Add(StatId.Damage, 20f), Add(StatId.ArmorIgnore, 0.3f)));
         }
 
         /// <summary>Lançador (B 150 · 40 F r1,5 m / 2,2 s · 4,5 m).</summary>
@@ -618,6 +1042,72 @@ namespace ChronoDefense.Editor
             Fill(t, 2, 0, Mods(), Fx(Knockback(0.6f)));
             Fill(t, 2, 1, Mods(), Fx(Knockback(0.8f),
                 new SkillEffect { Type = EffectType.Stun, DamageType = DamageType.Physical, Duration = 0.3f, BossMultiplier = 0.5f }));
+            // T3–T5 (29/11, PROV)
+            Fill(t, 0, 2, Mods(Add(StatId.Damage, 40f), Add(StatId.SplashRadius, 0.4f)));
+            Fill(t, 0, 3, Mods(Mul(StatId.Damage, 1.6f), Add(StatId.SplashRadius, 0.4f)));
+            // T5 Morteiro Pesado: raio ~3 m e perfura armadura (o "+100% contra Armored")
+            Fill(t, 0, 4, Mods(Add(StatId.Damage, 120f), Add(StatId.SplashRadius, 0.8f), Add(StatId.ArmorIgnore, 0.5f)));
+            Fill(t, 1, 2, Mods(Add(StatId.Damage, 5f)), Fx(Burn(25f)));
+            Fill(t, 1, 3, Mods(Mul(StatId.Interval, 0.85f)), Fx(Burn(50f)));
+            // T5 Catapulta de Fogo: área em chamas por 4 s
+            Fill(t, 1, 4, Mods(Add(StatId.SplashRadius, 0.6f)), Fx(new SkillEffect
+                { Type = EffectType.DoT, DamageType = DamageType.Magical, Magnitude = 110f, Duration = 4f, TickInterval = 0.5f, BossMultiplier = 1f }));
+            Fill(t, 2, 2, Mods(Add(StatId.Damage, 10f)), Fx(Knockback(1.0f), Stun(0.5f)));
+            Fill(t, 2, 3, Mods(Mul(StatId.Interval, 0.85f)), Fx(Knockback(1.2f), Stun(0.8f)));
+            // T5 Bombarda Sísmica: atordoa 1,5 s em área
+            Fill(t, 2, 4, Mods(Add(StatId.SplashRadius, 0.8f)), Fx(Knockback(1.5f), Stun(1.5f)));
+        }
+
+        static SkillEffect Stun(float seconds) => new SkillEffect { Type = EffectType.Stun, DamageType = DamageType.Physical, Duration = seconds, BossMultiplier = 0.5f };
+        static SkillEffect Slow(float pct, float seconds) => new SkillEffect { Type = EffectType.Slow, Magnitude = pct, Duration = seconds, BossMultiplier = 0.5f };
+        static SkillEffect Shred(float pct) => new SkillEffect { Type = EffectType.Shred, DamageType = DamageType.True, Magnitude = pct, BossMultiplier = 1f };
+        static SkillEffect Acid(float dps) => new SkillEffect { Type = EffectType.DoT, DamageType = DamageType.True, Magnitude = dps, Duration = 3f, TickInterval = 0.5f, BossMultiplier = 1f };
+
+        /// <summary>Alquimista / Xamã (B 140 · 30 M / 1,4 s · 8 m). PROV, temas do GDD §7.2.</summary>
+        public static void FillAlchemistTiers(TowerDataSO t)
+        {
+            // A — Arcano (dano perfurante; a "travessia" vira área pequena): 30 → 40 → 55 → … → T5 Raio Arcano
+            Fill(t, 0, 0, Mods(Add(StatId.Damage, 10f)));
+            Fill(t, 0, 1, Mods(Add(StatId.Damage, 15f), Add(StatId.Range, 0.5f)));
+            Fill(t, 0, 2, Mods(Add(StatId.Damage, 30f), Add(StatId.SplashRadius, 0.8f)));
+            Fill(t, 0, 3, Mods(Mul(StatId.Damage, 1.7f), Add(StatId.SplashRadius, 0.4f)));
+            Fill(t, 0, 4, Mods(Add(StatId.Damage, 120f), Add(StatId.SplashRadius, 1.0f)));
+            // B — Corrosão (shred + ácido): T5 Ácido Alquímico ignora 60% de armadura e RM
+            Fill(t, 1, 0, Mods(), Fx(Shred(0.15f)));
+            Fill(t, 1, 1, Mods(Add(StatId.Damage, 5f)), Fx(Shred(0.25f)));
+            Fill(t, 1, 2, Mods(), Fx(Shred(0.35f), Acid(10f)));
+            Fill(t, 1, 3, Mods(), Fx(Shred(0.45f), Acid(25f)));
+            Fill(t, 1, 4, Mods(), Fx(Shred(0.6f), Acid(60f)));
+            // C — Transmutação (lentidão; T3 enxerga camuflados): T5 Polimorfia vira um atordoamento longo
+            Fill(t, 2, 0, Mods(), Fx(Slow(0.2f, 1.5f)));
+            Fill(t, 2, 1, Mods(), Fx(Slow(0.3f, 2f)));
+            Fill(t, 2, 2, Mods(), Fx(Slow(0.4f, 2f)));
+            t.Paths[2].Tiers[2].GrantsCamoDetection = true;
+            Fill(t, 2, 3, Mods(), Fx(Slow(0.5f, 2f), Stun(0.2f)));
+            Fill(t, 2, 4, Mods(), Fx(Slow(0.6f, 2.5f), Stun(1.0f)));
+        }
+
+        /// <summary>Guarda / Guardião (B 120 · 3 soldados de 150 HP, 10 F / 1,1 s). PROV, temas do GDD §7.2.</summary>
+        public static void FillGuardTiers(TowerDataSO t)
+        {
+            // A — Veteranos (vida): T5 Paladinos de Elite
+            Fill(t, 0, 0, Mods(Add(StatId.SoldierHp, 60f)));
+            Fill(t, 0, 1, Mods(Add(StatId.SoldierHp, 90f)));
+            Fill(t, 0, 2, Mods(Add(StatId.SoldierHp, 150f), Add(StatId.Damage, 5f)));
+            Fill(t, 0, 3, Mods(Mul(StatId.SoldierHp, 1.6f)));
+            Fill(t, 0, 4, Mods(Add(StatId.SoldierHp, 400f), Add(StatId.Damage, 15f)));
+            // B — Fúria (dano e cadência dos soldados): T5 Berserkers
+            Fill(t, 1, 0, Mods(Add(StatId.Damage, 5f)));
+            Fill(t, 1, 1, Mods(Add(StatId.Damage, 8f)));
+            Fill(t, 1, 2, Mods(Add(StatId.Damage, 10f), Mul(StatId.Interval, 0.8f)));
+            Fill(t, 1, 3, Mods(Add(StatId.Damage, 20f), Mul(StatId.Interval, 0.85f)));
+            Fill(t, 1, 4, Mods(Add(StatId.Damage, 45f), Mul(StatId.Interval, 0.7f)));
+            // C — Formação (alcance do posto e vida em grupo): T5 Muralha Viva
+            Fill(t, 2, 0, Mods(Add(StatId.Range, 1f), Add(StatId.SoldierHp, 40f)));
+            Fill(t, 2, 1, Mods(Add(StatId.SoldierHp, 60f)));
+            Fill(t, 2, 2, Mods(Add(StatId.SoldierHp, 100f), Add(StatId.Range, 1f)));
+            Fill(t, 2, 3, Mods(Mul(StatId.SoldierHp, 1.4f)));
+            Fill(t, 2, 4, Mods(Mul(StatId.SoldierHp, 1.8f), Add(StatId.Damage, 10f)));
         }
 
         static void Fill(TowerDataSO t, int path, int tierIndex, StatModifier[] mods, SkillEffect[] fx = null)
@@ -695,7 +1185,7 @@ namespace ChronoDefense.Editor
             for (int w = 1; w <= waveCount; w++)
             {
                 groups.Clear();
-                int wolves, tigers = 0, rhinos = 0;
+                int wolves, tigers = 0, rhinos = 0, alphas = 0, giants = 0, armored = 0;
                 if (p == 9)
                 {
                     wolves = 4 + w;
@@ -703,11 +1193,17 @@ namespace ChronoDefense.Editor
                 }
                 else
                 {
-                    wolves = 5 + w + (p - 1);
-                    if (p >= 4 && w >= 3) tigers = (w - 1) / 3 + (p - 4);
+                    wolves = 5 + w + Mathf.Min(p - 1, 4);   // fases 7–8 (16 ondas, com rinocerontes) já pesam: menos lobos
+                    if (p >= 4 && w >= 3) tigers = (w - 1) / 3 + Mathf.Min(p - 4, 2);   // fases 7–8: no máximo +2 tigres (robô: 2 e 7 vidas)
                     if (p >= 7 && w >= 5) rhinos = (w - 3) / 4;
+                    if (p >= 2 && w >= 6) alphas = (w - 3) / 3;                 // camadas a partir da fase 2
+                    if (p >= 8 && w >= waveCount - 1) giants = 1;              // mamute nas 2 últimas ondas
+                    if (p >= 6 && w >= waveCount - 3) armored = 1 + (p >= 8 ? 1 : 0);   // reforçados no fim
                 }
                 float delay = 0f;
+                if (giants > 0) { groups.Add(Group(enemies[E.Giant], giants, delay)); delay += 4f; }
+                if (alphas > 0) { groups.Add(Group(enemies[E.Alpha], alphas, delay)); delay += 3f; }
+                if (armored > 0) { groups.Add(Group(enemies[E.ArmoredRhino], armored, delay)); delay += 3f; }
                 if (rhinos > 0) { groups.Add(Group(enemies[E.Rhino], rhinos, delay)); delay += 3f; }
                 if (tigers > 0) { groups.Add(Group(enemies[E.Tiger], tigers, delay)); delay += 3f; }
                 groups.Add(Group(enemies[E.Wolf], wolves, delay));

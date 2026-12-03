@@ -37,7 +37,7 @@ MonoBehaviour:
   MassClass: 30
   Skill: {fileID: 11400000, guid: 299fff5f8f63ddd43b6f5a2c0806ea89, type: 2}
   ViewPrefab:
-    m_AssetGUID: 9a4cac30ed2895347b065b86399824d9
+    m_AssetGUID: 0014fc608b487fc4786e209243e52639
     m_SubObjectName: 
     m_SubObjectType: 
     m_SubObjectGUID: 
@@ -48,6 +48,8 @@ MonoBehaviour:
     m_SubObjectType: 
     m_SubObjectGUID: 
     m_EditorAssetChanged: 0
+  ProjectileMesh: {fileID: 2881919831337679534, guid: 0c9b428d20598954a81379703366c3f2, type: 3}
+  ProjectileMaterial: {fileID: 2100000, guid: a6d778caa70d4424688456ea77a91ed7, type: 2}
   Sensitivity: 0
   references:
     version: 2

@@ -72,6 +72,7 @@ namespace ChronoDefense.UI
         // Movimento procedural das unidades (26/11): surge com quique, "respira" parada, recua ao atacar e gira
         // para o alvo (como os macacos do BTD6). Arrays por ponto, criados no carregamento (zero-GC).
         Transform[] _spotObj;        // o que está aparecendo no ponto (modelo 3D ou sprite)
+        HeroPoseView[] _spotPose;    // campeão/herói animado no ponto (Mixamo): ataque e vitória pelo Animator
         float[] _spotBase;           // escala base desse objeto
         bool[] _spotBillboard;       // sprite: não gira em Y
         float[] _punch, _pop, _yaw, _yawTarget;
@@ -85,13 +86,19 @@ namespace ChronoDefense.UI
         // Lançamento da habilidade do herói: lança em chamas voando da mão até o ponto (o chão pega fogo ao cair,
         // UnitRenderer.RenderFireZones). Um quad, criado no carregamento.
         MeshRenderer _skillThrow;
+        SkillVfx _skillVfx;   // raízes da Gara e onda dos outros heróis
+        ImpactVfx _impactVfx; // pedra da Catapulta (área de dano) e orbe do Xamã batendo no chão
         Vector3 _throwFrom, _throwTo;
         float _throwT = 1f;
+        int _throwHero = -1;                     // herói que arremessa (lança 3D, se tiver)
+        MeshFilter _skillThrowMesh;
+        MeshRenderer _skillFlame;                // chama na ponta da lança 3D
         public const float SkillThrowTime = 0.35f;
 
         // Fotos para a loja e o painel (renderizadas dos próprios modelos 3D no carregamento)
         public Texture[] TowerPortraits { get; private set; }   // [arquétipo]; null = sem modelo 3D
         public Texture[] HeroPortraits { get; private set; }    // [herói do loadout]
+        int[] _heroIds;   // id de cada herói do loadout (figura provisória sem modelo 3D)
         readonly List<RenderTexture> _portraitTargets = new List<RenderTexture>();
         static readonly Vector3 PortraitStudio = new Vector3(0f, -500f, 0f);   // longe do mapa e da luz da neblina
         static readonly Color PortraitBackground = new Color32(74, 138, 196, 255);
@@ -124,7 +131,7 @@ namespace ChronoDefense.UI
             // 1. Arte (Addressables quando houver; senão procedural)
             Art = new ArtLibrary();
             _decorSeed = level.Biome != GroundStyle.Auto ? level.GlobalIndex : 0;   // fases que dividem o layout ganham decoração própria
-            Art.Build(CollectEnemyTypes(level), _accent, level.ResolvedBiome);
+            Art.Build(CollectEnemyTypes(level), _accent, level.ResolvedBiome, BalanceFormulas.EraOf(level.GlobalIndex));
             GameObject env = await TryInstantiate(_layout.EnvironmentArt, Vector3.zero, ct);
             if (env == null) { BuildGroundAndPath(); BuildDecor(); }
             // Sem céu: a câmera olha para baixo e o mapa preenche a tela (Referencia_BTD6.md §1).
@@ -167,6 +174,7 @@ namespace ChronoDefense.UI
             _spotView = new int[n];
             _spotViewArch = new int[n];
             _spotObj = new Transform[n];
+            _spotPose = new HeroPoseView[n];
             _spotBase = new float[n];
             _spotBillboard = new bool[n];
             _punch = new float[n];
@@ -177,12 +185,22 @@ namespace ChronoDefense.UI
             {
                 var go = new GameObject("SkillThrow");
                 go.transform.SetParent(_root, false);
-                go.AddComponent<MeshFilter>().sharedMesh = Art.QuadCenter;
+                _skillThrowMesh = go.AddComponent<MeshFilter>();
+                _skillThrowMesh.sharedMesh = Art.QuadCenter;
                 _skillThrow = go.AddComponent<MeshRenderer>();
                 _skillThrow.sharedMaterial = Art.ProjectileMaterials[4];
                 _skillThrow.shadowCastingMode = ShadowCastingMode.Off;
                 _skillThrow.enabled = false;
+                var flame = new GameObject("SkillThrowFlame");
+                flame.transform.SetParent(_root, false);
+                flame.AddComponent<MeshFilter>().sharedMesh = Art.QuadUpright;
+                _skillFlame = flame.AddComponent<MeshRenderer>();
+                _skillFlame.sharedMaterial = Art.FlameMaterial;
+                _skillFlame.shadowCastingMode = ShadowCastingMode.Off;
+                _skillFlame.enabled = false;
             }
+            _skillVfx = new SkillVfx(Art, _root);
+            _impactVfx = new ImpactVfx(Art, _root);
             _held = new MeshRenderer[n];
             _heldVisual = new int[n];
             _reload = new float[n];
@@ -224,6 +242,18 @@ namespace ChronoDefense.UI
                     }
                 _towerPool[a] = list.ToArray();
                 _towerPoolUsed[a] = new bool[_towerPool[a].Length];
+                // campeão com esqueleto e lança na mão (o Caçador): a mesma lança vira o projétil 3D
+                if (_towerPool[a].Length > 0)
+                {
+                    var drv = _towerPool[a][0].GetComponentInChildren<HeroAnimDriver>(true);
+                    Transform proj = drv == null ? null : drv.Projectile != null ? drv.Projectile : drv.RightProp;
+                    if (proj != null)
+                    {
+                        var mf = proj.GetComponentInChildren<MeshFilter>(true);
+                        var mr = proj.GetComponentInChildren<MeshRenderer>(true);
+                        if (mf != null && mr != null) Art.SetTowerProjectile(a, mf.sharedMesh, mr.sharedMaterial);
+                    }
+                }
             }
 
             // 5. Covil e Núcleo (estilo BTD6: sem bases; o caminho entra e sai pelas bordas da tela)
@@ -253,6 +283,9 @@ namespace ChronoDefense.UI
         {
             _heroViews = new GameObject[loadout.Length];
             _heroPoses = new HeroPoseView[loadout.Length];
+            _heroIds = new int[loadout.Length];
+            for (int h = 0; h < loadout.Length; h++) _heroIds[h] = loadout[h] != null ? loadout[h].Id : 1;
+            Art.SetHeroProjectiles(loadout);   // lança 3D do Krog no lugar do desenho 2D
             for (int h = 0; h < loadout.Length; h++)
             {
                 GameObject view = loadout[h] != null ? await TryInstantiate(loadout[h].ViewPrefab, Vector3.zero, ct) : null;
@@ -265,22 +298,8 @@ namespace ChronoDefense.UI
             }
         }
 
-        static EnemyDataSO[] CollectEnemyTypes(LevelDataSO level)
-        {
-            // Mesma ordem/ids de CombatSimulation.BuildEnemyCatalog (PoolId já atribuído).
-            var list = new List<EnemyDataSO>();
-            void Add(EnemyDataSO e) { if (e != null && !list.Contains(e)) list.Add(e); }
-            if (level.Waves != null)
-                foreach (var w in level.Waves)
-                    if (w != null && w.Groups != null)
-                        foreach (var g in w.Groups) Add(g.Enemy);
-            if (level.Boss != null)
-            {
-                Add(level.Boss);
-                if (level.Boss.Phases != null) foreach (var p in level.Boss.Phases) Add(p.SummonType);
-            }
-            return list.ToArray();
-        }
+        // Mesma ordem/ids de CombatSimulation.BuildEnemyCatalog (PoolId já atribuído), com os filhos das camadas.
+        static EnemyDataSO[] CollectEnemyTypes(LevelDataSO level) => EnemyCatalog.Collect(level);
 
         async Awaitable<GameObject> TryInstantiate(AssetReferenceGameObject reference, Vector3 pos, CancellationToken ct)
         {
@@ -428,6 +447,25 @@ namespace ChronoDefense.UI
                 float s = 0.8f + (float)rng.NextDouble() * 0.6f;
                 r.transform.localScale = new Vector3(rng.NextDouble() < 0.5 ? -s : s, s, s);
                 k++;
+            }
+
+            // Marcos da era (Bíblia §3.8): 2–3 grandes e alguns pequenos, só na faixa da moldura, longe da pista.
+            Sprite[] marks = Art.Landmarks;
+            if (marks != null && marks.Length > 0)
+            {
+                int wanted = 3 + Mathf.RoundToInt((b.size.x + b.size.z) / 30f);
+                for (int k = 0, tries = 0; k < wanted && tries < wanted * 40; tries++)
+                {
+                    Vector3 p = RandomIn(6f);
+                    float edge = Mathf.Min(Mathf.Min(p.x - b.min.x, b.max.x - p.x), Mathf.Min(p.z - b.min.z, b.max.z - p.z));
+                    if (edge > 0.3f || edge < -5f) continue;
+                    if (DistanceToPath(p) < half + 3f || !FarFromLandmarks(p, 7f)) continue;
+                    Sprite m = marks[k < 3 ? k % Mathf.Min(2, marks.Length) : rng.Next(marks.Length)];   // os 3 primeiros: marcos grandes
+                    var r = Upright(m.name, m, p, OrderUnits - 3);
+                    float s = 0.85f + (float)rng.NextDouble() * 0.3f;
+                    r.transform.localScale = new Vector3(rng.NextDouble() < 0.5 ? -s : s, s, s);
+                    k++;
+                }
             }
         }
 
@@ -647,10 +685,12 @@ namespace ChronoDefense.UI
         void Track(int i, Transform t, float baseScale, bool billboard, int visual)
         {
             _spotObj[i] = t;
+            _spotPose[i] = billboard ? null : t.GetComponent<HeroPoseView>();   // fora do combate: só ao colocar/evoluir
             _spotBase[i] = baseScale;
             _spotBillboard[i] = billboard;
             _pop[i] = 1f;   // surge (ou sobe de nível) com um quique
-            bool holds = visual >= 0 && visual < ArtLibrary.HoldsProjectile.Length && ArtLibrary.HoldsProjectile[visual];
+            bool holds = visual >= 0 && visual < ArtLibrary.HoldsProjectile.Length && ArtLibrary.HoldsProjectile[visual]
+                         && (_spotPose[i] == null || _spotPose[i].Anim == null);   // modelo animado já segura a lança 3D
             _heldVisual[i] = holds ? visual : -1;
             if (holds) _held[i].sharedMaterial = Art.ProjectileMaterials[visual];
             _held[i].enabled = holds && _reload[i] <= 0f;
@@ -667,6 +707,8 @@ namespace ChronoDefense.UI
         public void Throw(int i, float attackInterval)
         {
             _punch[i] = 1f;
+            HeroPoseView pose = _spotPose[i];
+            if (pose != null && pose.Anim != null && pose.gameObject.activeSelf) pose.Play(HeroPose.Attack, HeroPoseView.AttackHold);
             if (_heldVisual[i] < 0) return;
             _reload[i] = Mathf.Min(0.9f, attackInterval * 0.5f);
             _held[i].enabled = false;
@@ -686,6 +728,20 @@ namespace ChronoDefense.UI
         public void ShowHero(int i) => ShowHero(i, 0);
 
         /// <summary>Troca a pose do herói 3D (sem efeito se ele não tem poses). Ver HeroPoseView.</summary>
+        /// <summary>Projétil de campeão bateu no chão: poeira e anel do tamanho da área (Catapulta) ou brilho (Xamã).</summary>
+        public void PlayImpact(int archetype, Vector3 at, float radius) => _impactVfx?.Play(archetype, at, radius);
+
+        /// <summary>Fim de fase vencida: todos os campeões animados comemoram (os heróis vão por PlayHeroPose).</summary>
+        public void CelebrateChampions()
+        {
+            if (_spotPose == null) return;
+            for (int i = 0; i < _spotPose.Length; i++)
+            {
+                HeroPoseView v = _spotPose[i];
+                if (v != null && v.Anim != null && v.gameObject.activeSelf) v.Play(HeroPose.Victory, 0f);
+            }
+        }
+
         public void PlayHeroPose(int hero, HeroPose pose, float seconds)
         {
             if (_heroPoses == null || hero < 0 || hero >= _heroPoses.Length) return;
@@ -711,7 +767,7 @@ namespace ChronoDefense.UI
             }
             _shadows[i].enabled = true;
             SpriteRenderer r = _pedestalUnits[i];
-            r.sprite = Art.HeroIcon;
+            r.sprite = Art.HeroIconFor(_heroIds != null && hero >= 0 && hero < _heroIds.Length ? _heroIds[hero] : 1);
             r.transform.localScale = Vector3.one * TowerReadabilityScale;
             r.color = Color.white;
             r.enabled = true;
@@ -863,6 +919,8 @@ namespace ChronoDefense.UI
             }
 
             UpdateSkillThrow(dt);
+            _skillVfx?.Update(dt, Camera != null ? Camera.transform.eulerAngles.y : 0f);
+            _impactVfx?.Update(dt);
 
             // Runas (Bíblia §3.5), discretas sobre as lajotas: apagadas entre ondas · 35% em onda · vermelho no chefe
             Color rune = _accent;
@@ -881,6 +939,25 @@ namespace ChronoDefense.UI
         }
 
         /// <summary>
+        /// Efeito da habilidade do herói no ponto: Krog atira a lança em chamas, Gara faz brotar raízes, os demais
+        /// soltam uma onda na cor da era. O herói gira para o ponto em todos os casos.
+        /// </summary>
+        public void PlaySkill(int hero, int spot, Vector3 target, float radius)
+        {
+            int id = _heroIds != null && hero >= 0 && hero < _heroIds.Length ? _heroIds[hero] : 1;
+            if (id == 1) { _throwHero = hero; if (spot >= 0) PlaySkillThrow(spot, target); return; }
+            if (spot >= 0)
+            {
+                Vector3 p = _spotPos[spot];
+                float dx = target.x - p.x, dz = target.z - p.z;
+                if (dx * dx + dz * dz > 0.01f) _yawTarget[spot] = Mathf.Atan2(dx, dz) * Mathf.Rad2Deg;
+            }
+            if (_skillVfx == null) return;
+            if (id == 2) _skillVfx.PlayRoots(target, radius);
+            else _skillVfx.PlayShock(target, radius, _accent);
+        }
+
+        /// <summary>
         /// Habilidade do herói: gira para o ponto, solta a lança em chamas da mão (some da mão e recarrega) e ela
         /// voa em arco até o chão em <see cref="SkillThrowTime"/>.
         /// </summary>
@@ -896,6 +973,11 @@ namespace ChronoDefense.UI
             _throwFrom = p + right * hand.x + fwd * hand.z + Vector3.up * hand.y;
             _throwTo = target;
             _throwT = 0f;
+            // lança 3D de verdade (a mesma do ataque) quando o herói tem; senão o desenho da lança em chamas
+            bool real = _throwHero >= 0 && _throwHero < Art.HeroProjMesh.Length && Art.HeroProjMesh[_throwHero] != null;
+            _skillThrowMesh.sharedMesh = real ? Art.HeroProjMesh[_throwHero] : Art.QuadCenter;
+            _skillThrow.sharedMaterial = real ? Art.HeroProjMat[_throwHero] : Art.ProjectileMaterials[4];
+            _skillFlame.enabled = real;
             _skillThrow.enabled = true;
             Throw(spot, 1.6f);
         }
@@ -915,9 +997,24 @@ namespace ChronoDefense.UI
             Vector3 f = camF - Vector3.Dot(camF, dir) * dir;
             if (f.sqrMagnitude < 1e-6f) f = Vector3.up;
             f.Normalize();
-            _skillThrow.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(f, Vector3.Cross(f, dir)));
-            _skillThrow.transform.localScale = new Vector3(ArtLibrary.ProjectileLength[4] * 1.2f, ArtLibrary.ProjectileThickness[4] * 1.2f, 1f);
-            if (_throwT >= 1f) _skillThrow.enabled = false;   // caiu: o chão já está pegando fogo
+            if (_skillFlame.enabled)
+            {
+                // malha da lança: ponta em +Y; gira em torno do centro da malha e a chama acompanha a ponta
+                Quaternion spear = Quaternion.FromToRotation(Vector3.up, dir);
+                Vector3 c = Art.HeroProjCenter[_throwHero];
+                float k = ArtLibrary.UnitScale;
+                _skillThrow.transform.SetPositionAndRotation(pos - spear * (c * k), spear);
+                _skillThrow.transform.localScale = Vector3.one * k;
+                Vector3 tip = pos + dir * (Art.HeroProjMesh[_throwHero].bounds.extents.y * k * 0.85f);
+                _skillFlame.transform.SetPositionAndRotation(tip - Vector3.up * 0.3f, camRot);
+                _skillFlame.transform.localScale = new Vector3(1.1f, 1.6f, 1f) * (1f + 0.12f * Mathf.Sin(_time * 40f));
+            }
+            else
+            {
+                _skillThrow.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(f, Vector3.Cross(f, dir)));
+                _skillThrow.transform.localScale = new Vector3(ArtLibrary.ProjectileLength[4] * 1.2f, ArtLibrary.ProjectileThickness[4] * 1.2f, 1f);
+            }
+            if (_throwT >= 1f) { _skillThrow.enabled = false; _skillFlame.enabled = false; }   // caiu: o chão já está pegando fogo
         }
 
         /// <summary>Item na mão: segue o giro da unidade; some no arremesso e reaparece após a recarga.</summary>

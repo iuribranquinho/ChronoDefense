@@ -75,10 +75,17 @@ namespace ChronoDefense.Core
             if (Level == null) throw new InvalidOperationException("GameBootstrap: Level não definido.");
             TowerDataSO[] towers = Campaign != null ? Campaign.Towers : Array.Empty<TowerDataSO>();
             HeroDataSO[] loadout = Loadout ?? Array.Empty<HeroDataSO>();
+            // Herói escolhido no Salão dos Heróis (se já resgatado e com dados); senão o do inspetor (Krog)
+            int chosen = PlayerProfile.Data.SelectedHero;
+            if (Campaign != null && Campaign.Heroes != null && chosen >= 1 && chosen <= Campaign.Heroes.Length
+                && Campaign.Heroes[chosen - 1] != null && PlayerProfile.IsHeroUnlocked(chosen))
+                loadout = new[] { Campaign.Heroes[chosen - 1] };
             if (loadout.Length > BalanceFormulas.MaxLoadoutHeroes) Array.Resize(ref loadout, BalanceFormulas.MaxLoadoutHeroes);
 
             // Simulação (atribui PoolIds e faz o bake do flow field)
             Sim = new CombatSimulation();
+            Sim.Rules = GameSession.CurrentRules;   // dificuldade e modo escolhidos no menu (BTD6)
+            Sim.Knowledge = Sim.Rules.NoKnowledge ? KnowledgeBonuses.None : PlayerProfile.CurrentKnowledge();   // Saber Ancestral
             Sim.Load(Level, towers, loadout, CreepCapacityOverride);
 
             // Câmera
@@ -118,7 +125,14 @@ namespace ChronoDefense.Core
             Hud = gameObject.AddComponent<HudController>();
             Placer.Init(Sim, Renderer, range, Rig, Hud);
             Rig.Placer = Placer;
-            Hud.Init(this, Sim, Placer, Renderer.Art, Sim.HeroesAllowed(DevUnlockHeroes) && loadout.Length > 0);
+            Hud.Init(this, Sim, Placer, Renderer.Art, Sim.HeroesAllowed(DevUnlockHeroes) && loadout.Length > 0 && !Sim.Rules.NoHero);
+
+            // Partida salva escolhida no menu (BTD6): recoloca tudo no começo da onda em que o jogador saiu
+            if (GameSession.ResumeSave != null)
+            {
+                if (!Sim.RestoreSave(GameSession.ResumeSave)) Debug.LogWarning("[Save] A partida salva não é desta fase; começando do zero.");
+                GameSession.ResumeSave = null;
+            }
 
             // Rede de segurança antes da onda 1 (GDD §3.3)
             GC.Collect();
@@ -134,6 +148,25 @@ namespace ChronoDefense.Core
         }
 
         public void TogglePause() => Paused = !Paused;
+
+        /// <summary>Grava a partida em andamento (aloca: só ao pausar o app, sair ou ir ao menu pela pausa).</summary>
+        public void SaveMatch()
+        {
+            if (!Loaded || Sim == null || ManualTicksPerFrame > 0) return;   // testes de estresse não gravam
+            if (GameSession.Odyssey != null) { if (Hud != null) Hud.CommitPowers(); return; }   // odisseia não tem partida salva
+            if (Hud != null) Hud.CommitPowers();   // poderes gastos nesta partida
+            var save = new SavedMatch();
+            if (!Sim.CaptureSave(save)) return;
+            save.QuestId = GameSession.QuestId ?? "";
+            MatchSave.Write(save);
+        }
+
+        void OnApplicationPause(bool pause)
+        {
+            if (pause) SaveMatch();
+        }
+
+        void OnApplicationQuit() => SaveMatch();
 
         void Update()
         {

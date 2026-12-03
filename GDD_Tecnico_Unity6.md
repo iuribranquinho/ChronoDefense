@@ -104,6 +104,30 @@ As estrelas abrem os **Portões de Era** no Saga Map e dão Chaves de Era para a
 
 A partir da Era 2, tudo fica liberado. O *loadout* máximo é de 2 heróis por partida.
 
+### 1.4 Progressão da conta (27/11)
+Ganhos fora da partida, salvos no aparelho (`Core/PlayerProfile`, um JSON em `PlayerPrefs`). Números em `Core/ProgressionRules` e cobertos por `ProgressionTests`. Nada disso muda o poder em combate (§13.1): o poder continua vindo de $P(e)$ e dos desbloqueios.
+
+| Moeda / valor | Para quê | Como se ganha |
+| :--- | :--- | :--- |
+| **Ouro do Tempo** (o "ouro de conta" de §1.1) | Cosméticos baratos; reservado para a futura Linha do Tempo (§16 #1) | Vitórias, baú diário, conquistas, subir de nível |
+| **Gemas** | Cosméticos, passe e Side Stories (§13) | 7º dia do baú, conquistas grandes; compra com dinheiro real quando a loja abrir |
+| **XP e nível da conta** | Mostrar o progresso; cada nível dá Ouro do Tempo | Vitórias e derrotas |
+
+| Regra | Valor |
+| :--- | :--- |
+| Ouro base da fase | `20 + 2·l` (fase 1 = 22, fase 9 = 38); chefe ×2,5 (fase 10 = 100) |
+| XP base da fase | `50 + 5·l`; chefe ×2,5 |
+| Estrelas | 1★ ×1,0 · 2★ ×1,25 · 3★ ×1,5 |
+| Repetir fase já vencida | Ouro ×0,25 · XP ×0,5 |
+| Derrota | 20% do XP base, sem ouro |
+| XP para o próximo nível | `100 + 40·(n − 1)` |
+| Subir de nível | +25 Ouro do Tempo |
+| Baú diário | 1 por dia (UTC), ciclo de 7: 30, 40, 50, 60, 70, 80 de ouro; 7º dia 100 de ouro + 5 Gemas; perder um dia não zera |
+| Resgate de herói | Vencer a fase da Bíblia §2.3 libera o herói no Salão (Krog na fase 10) |
+| `LevelRewards` no `LevelDataSO` | Se preenchido (> 0), substitui o ouro/XP base daquela fase |
+
+Conquistas da Era 1 (`Core/Achievements`): 10 metas (primeira vitória, 3 estrelas, 10 e 30 estrelas, 10 fases, chefe, 3 estrelas em 5 fases, 7 baús, níveis 5 e 10) com prêmio em Ouro do Tempo ou Gemas, resgatado no menu.
+
 ---
 
 ## 2. Pilha Técnica Unity 6
@@ -946,6 +970,9 @@ O toque gera um raio da câmera intersectado com o plano `y = 0`. `CombatSimulat
 | Side Stories | 10 fases cada (ex.: *Termópilas*, *Queda de Constantinopla*) |
 | Anúncios premiados (opcionais) | Dobrar o ouro de conta após uma vitória ou 1 nova tentativa após derrota. Nunca forçados |
 
+### 13.2.1 Loja preparada (27/11)
+A loja já existe no menu, sem cobrar nada (`Core/ShopCatalog`): itens com preço em Gemas ou Ouro do Tempo podem ser comprados com moeda do jogo; itens com preço em reais mostram "em breve". Compras com dinheiro real passam por `IStoreBackend` (hoje `NullStore`); para ligar a Unity IAP basta implementar essa interface. Regra de §13.1 testada: todo item tem preço e nenhum dá poder.
+
 ### 13.3 LiveOps
 - **Desafio semanal:** um nível existente com modificadores (sem Alquimistas, apenas heróis da Era 3 etc.) e placar por vazamentos e tempo.
 - **Eventos de efeméride:** datas históricas (20/07, a chegada à Lua; 15/03, os Idos de Março) com cosméticos temáticos.
@@ -1015,7 +1042,8 @@ Escopo: **Era 1, Capítulo 1 (fases 1–10)**, encerrando no chefe **Mamute-Lanu
 
 | # | Questão | Proposta |
 | :-: | :--- | :--- |
-| 1 | Progressão permanente (meta) de heróis e torres? | Não incluída: o poder vem de $P(e)$ e de desbloqueios. Avaliar níveis de herói só cosméticos |
+| 1 | Progressão permanente (meta) de heróis e torres? | **27/11:** conta com Ouro do Tempo, XP/nível, baú e conquistas, sem poder (§1.4). Em aberto: a "Linha do Tempo" (melhorias permanentes no estilo Monkey Knowledge) daria poder e contraria §13.1; decidir antes de implementar |
+| 10 | Herói escolhido no Salão dos Heróis | O perfil guarda a escolha, mas a partida ainda usa o *loadout* da fase; ligar quando houver um 2º herói jogável |
 | 2 | Quantidade de layouts únicos | ~100 (20 por Era) |
 | 3 | Reembolso de 100% antes da próxima onda | Proposto; validar em playtest |
 | 4 | Número de heróis por partida | 2 |

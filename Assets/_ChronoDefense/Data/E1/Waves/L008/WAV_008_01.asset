@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.WaveDataSO
   Groups:
   - Enemy: {fileID: 11400000, guid: a2753d3d7473bed4280a6fe0c3fd7a45, type: 2}
-    Count: 13
+    Count: 10
     StartDelay: 0
     Interval: 0.8
     SpawnPointIndex: 0

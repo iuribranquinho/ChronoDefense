@@ -111,7 +111,7 @@ namespace ChronoDefense.Editor
                 if (File.Exists(candidate)) { pkg = candidate; break; }
             }
             if (pkg == null) { Debug.LogError("[Setup] TMP Essential Resources.unitypackage não encontrado."); return; }
-            AssetDatabase.ImportPackage(pkg, false);
+            UnityEditor.AssetPackage.Package.Import(pkg, false);
             AssetDatabase.Refresh();
             Debug.Log("[Setup] TMP Essential Resources importados.");
         }
@@ -177,7 +177,7 @@ namespace ChronoDefense.Editor
         }
 
         /// <summary>Build Settings: MainMenu (índice 0, abre primeiro) e Gameplay.</summary>
-        static void UpdateBuildScenes()
+        public static void UpdateBuildScenes()
         {
             var list = new System.Collections.Generic.List<EditorBuildSettingsScene>();
             if (File.Exists(MenuScenePath)) list.Add(new EditorBuildSettingsScene(MenuScenePath, true));

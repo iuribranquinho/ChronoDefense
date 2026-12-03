@@ -27,6 +27,8 @@ MonoBehaviour:
     TickInterval: 0.5
     BossMultiplier: 1
     RequiresTraits: 0
+    MaxTargets: 0
+    WholeMap: 0
   - Type: 19
     DamageType: 0
     Magnitude: 0.15
@@ -34,6 +36,8 @@ MonoBehaviour:
     TickInterval: 0
     BossMultiplier: 1
     RequiresTraits: 0
+    MaxTargets: 0
+    WholeMap: 0
   Vfx:
     m_AssetGUID: 
     m_SubObjectName: 

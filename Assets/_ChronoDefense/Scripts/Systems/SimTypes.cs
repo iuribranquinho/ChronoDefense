@@ -23,6 +23,7 @@ namespace ChronoDefense.Systems
         public byte DotType;
         public float Knockback, StunDuration;
         public float KnockbackBossMul;   // atordoamento de chefe usa a regra fixa ×0,5 (DamageCalculator.ApplyStun)
+        public float SlowPct, SlowDuration, SlowBossMul;   // Transmutação do Xamã (lentidão por acerto)
     }
 
     public struct CreepState
@@ -89,6 +90,7 @@ namespace ChronoDefense.Systems
         public float Cooldown;
         public float DisabledTimer;   // Pisão Glacial do chefe (pedestal congelado)
         public float AttackSpeedTimer, AttackSpeedBonus;
+        public float CritTimer;       // Overclock do Turing: 100% de críticos enquanto > 0
         public int Target;
     }
 

@@ -17,6 +17,12 @@ namespace ChronoDefense.UI
         [Tooltip("Um filho por pose, na ordem de HeroPose. Vazio = a pose usa Idle.")]
         public GameObject[] Poses = new GameObject[5];
 
+        [Tooltip("Herói com esqueleto: as poses vêm dos ossos (HeroRigPoser) em vez de trocar de malha.")]
+        public HeroRigPoser Rig;
+
+        [Tooltip("Herói com animações (Mixamo): as poses tocam estados do Animator. Tem prioridade sobre Rig.")]
+        public HeroAnimDriver Anim;
+
         HeroPose _current;
         float _hold;   // > 0: volta para Idle quando zerar; 0: fica na pose
 
@@ -39,6 +45,8 @@ namespace ChronoDefense.UI
 
         void Show(HeroPose pose)
         {
+            if (Anim != null) { Anim.Show(pose); _current = pose; return; }
+            if (Rig != null) { Rig.Show(pose); _current = pose; return; }
             int target = (int)pose < Poses.Length && Poses[(int)pose] != null ? (int)pose : (int)HeroPose.Idle;
             for (int i = 0; i < Poses.Length; i++)
                 if (Poses[i] != null) Poses[i].SetActive(i == target);

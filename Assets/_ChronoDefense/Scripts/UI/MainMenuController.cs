@@ -1,4 +1,6 @@
-// Menu inicial (cena MainMenu). Com a arte pintada do usuário (Resources/Sprites/UI/Menu/MENU_E1_Main): tela inteira
+// Menu inicial (cena MainMenu). Abre no hub (MenuHub: Krog 3D, placas, Campeões/Heróis/JOGAR/Conquistas/Crônicas);
+// JOGAR mostra o mapa da saga, que tem um botão de voltar. Ao voltar de uma partida, abre direto no mapa da saga.
+// Com a arte pintada do usuário (Resources/Sprites/UI/Menu/MENU_E1_Main): tela inteira
 // com toque nas pedras das fases, painel da fase (nome, miniatura, estrelas) e botões pintados. Sem ela: mapa da saga
 // antigo ou cartões. Abaixo, o menu de cartões: título, cartões das fases do capítulo com miniatura do mapa, nome, estrelas
 // e selo de chefe; a fase de teste "Prado" em separado. Tocar num cartão abre a cena Gameplay com a fase.
@@ -13,7 +15,7 @@ using UnityEngine.UI;
 
 namespace ChronoDefense.UI
 {
-    public sealed class MainMenuController : MonoBehaviour
+    public sealed partial class MainMenuController : MonoBehaviour
     {
         public CampaignSO Campaign;
         [Tooltip("Fase de teste visual (LVL_TEST_Prado); opcional")]
@@ -32,6 +34,10 @@ namespace ChronoDefense.UI
 
         void Start()
         {
+            // Ajustes salvos (Configurações): qualidade gráfica e volume valem para o jogo todo
+            ProfileData profile = PlayerProfile.Data;
+            if (profile.Quality >= 0 && profile.Quality < QualitySettings.names.Length) QualitySettings.SetQualityLevel(profile.Quality, true);
+            AudioListener.volume = profile.Sfx;
             _font = TMP_Settings.defaultFontAsset;
             _rounded = MakeRounded();
             _star = MakeStar();
@@ -59,7 +65,7 @@ namespace ChronoDefense.UI
             var root = (RectTransform)canvasGo.transform;
 
             // Menu pintado do usuário (tela inteira) quando existir.
-            if (UiArt.MenuMain(Era) != null) { BuildPainted(root); return; }
+            if (UiArt.MenuMain(ArtEra) != null) { BuildPainted(root); return; }
 
             // Fundo: céu azul em degradê (como as telas do BTD6)
             var bg = New("Background", root);
@@ -67,7 +73,7 @@ namespace ChronoDefense.UI
             bg.gameObject.AddComponent<RawImage>().texture = Own(MakeGradient(new Color32(74, 138, 196, 255), new Color32(23, 58, 99, 255)));
 
             // Mapa da saga pintado (04_Interface_Mapa_Saga) quando existir; senão, os cartões.
-            if (UiArt.SagaMap(Era) != null) BuildSaga(root);
+            if (UiArt.SagaMap(ArtEra) != null) BuildSaga(root);
             else BuildGrid(root);
         }
 
@@ -78,6 +84,7 @@ namespace ChronoDefense.UI
         TMP_Text _toast;
         float _toastUntil;
         int _thumbW = 520, _thumbH = 290;
+        RawImage _thumbGround;
 
         /// <summary>Retângulo da arte (px, y de cima) → filho ancorado proporcionalmente (acompanha qualquer tela).</summary>
         RectTransform At(string name, Rect px, RectTransform parent = null)
@@ -129,23 +136,36 @@ namespace ChronoDefense.UI
         void BuildPainted(RectTransform root)
         {
             _painted = true;
-            EraSO era = Campaign != null && Campaign.Eras != null && Era - 1 < Campaign.Eras.Length ? Campaign.Eras[Era - 1] : null;
-            _levels = new LevelDataSO[10];
-            for (int i = 0; i < 10; i++) _levels[i] = era != null && era.Levels != null && i < era.Levels.Length ? era.Levels[i] : null;
+            // duas telas no mesmo canvas: o hub (inicial) e o mapa da saga (JOGAR)
+            var sagaRoot = New("Saga", root);
+            Stretch(sagaRoot);
+            var hubRoot = New("Hub", root);
+            Stretch(hubRoot);
+            EraSO era = CurrentEra;   // era do capítulo aberto (cap. 11+ = Antiguidade)
+            _levels = ChapterLevels(era);
 
-            // Arte inteira sempre visível (botões ficam perto das bordas): encaixa na tela; se a tela for mais larga ou
-            // mais alta que 16:9, as sobras mostram a mesma arte esticada e escurecida atrás.
-            Texture2D tex = UiArt.MenuMain(Era);
-            var back = New("Back", root);
+            if (CanBuildTrail) BuildTrail(sagaRoot);
+            else BuildPaintedSaga(sagaRoot);
+            BuildPaintedHub(root, sagaRoot, hubRoot);
+        }
+
+        /// <summary>Seleção de fase antiga (pintura MENU_E*_Main com botões pintados). Reserva, sem a arte do hub.</summary>
+        void BuildPaintedSaga(RectTransform sagaRoot)
+        {
+            // Arte inteira sempre visível (botões ficam perto das bordas): encaixa na tela. Se a tela for mais larga ou
+            // mais alta que 16:9, as sobras mostram só um desfoque escuro da arte (MENU_E*_Back), sem repetir o menu.
+            Texture2D tex = UiArt.MenuMain(ArtEra);
+            var back = New("Back", sagaRoot);
             Stretch(back);
             var backImg = back.gameObject.AddComponent<RawImage>();
-            backImg.texture = tex;
-            backImg.color = new Color(0.45f, 0.45f, 0.5f, 1f);
+            backImg.texture = UiArt.Get($"Menu/MENU_E{ArtEra}_Back");
+            backImg.color = backImg.texture != null ? EraTint : new Color32(18, 30, 44, 255);
             backImg.raycastTarget = false;
-            _art = New("MenuArt", root);
+            _art = New("MenuArt", sagaRoot);
             _art.anchorMin = _art.anchorMax = new Vector2(0.5f, 0.5f);
             var raw = _art.gameObject.AddComponent<RawImage>();
             raw.texture = tex;
+            raw.color = EraTint;
             raw.raycastTarget = false;
             var fit = _art.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
@@ -187,10 +207,29 @@ namespace ChronoDefense.UI
                 }
             }
 
+            // Arte da Era 1 emprestada (eras 2–5 ainda sem menu pintado): cobre a placa "Era 1 · Pré-História"
+            if (ArtEra != SagaEra)
+            {
+                Rect plaque = Rect.MinMaxRect(1118f, 199f, 1446f, 244f);
+                var plate = At("EraPlate", plaque).gameObject.AddComponent<Image>();
+                plate.sprite = _rounded;
+                plate.type = Image.Type.Sliced;
+                Color wood = new Color(0.30f, 0.13f, 0.07f) * EraTint;
+                wood.a = 1f;
+                plate.color = wood;
+                plate.raycastTarget = false;
+                PaintedText(plaque, EraTitles[Mathf.Clamp(SagaEra, 1, EraTitles.Length) - 1], 40,
+                            new Color32(255, 240, 214, 255), new Color32(40, 16, 6, 255));
+            }
+
             // Painel da fase escolhida
             _selTitle = PaintedText(UiArt.MenuTitle, "", 60, new Color32(255, 246, 226, 255), new Color32(58, 32, 12, 255));
             _selMap = PaintedText(UiArt.MenuSubtitle, "", 34, new Color32(255, 214, 92, 255), new Color32(58, 32, 12, 255));
             _thumbW = 640; _thumbH = Mathf.RoundToInt(640f * UiArt.MenuThumb.height / UiArt.MenuThumb.width);
+            // chão pintado do bioma atrás da miniatura (a miniatura desenha só o caminho, com fundo transparente)
+            _thumbGround = At("ThumbGround", UiArt.MenuThumb).gameObject.AddComponent<RawImage>();
+            _thumbGround.raycastTarget = false;
+            _thumbGround.enabled = false;
             _selThumb = At("Thumb", UiArt.MenuThumb).gameObject.AddComponent<RawImage>();
             _selThumb.raycastTarget = false;
             var badge = At("Boss", Rect.MinMaxRect(UiArt.MenuThumb.xMax - 112f, UiArt.MenuThumb.yMin + 8f, UiArt.MenuThumb.xMax - 8f, UiArt.MenuThumb.yMin + 42f));
@@ -216,14 +255,187 @@ namespace ChronoDefense.UI
             var test = HotSpot("Test", UiArt.MenuTest, () => Play(TestLevel));
             test.interactable = TestLevel != null;
             HotSpot("Quit", UiArt.MenuQuit, Application.Quit);
-            HotSpot("Settings", UiArt.MenuGear, () => { _toast.gameObject.SetActive(true); _toastUntil = Time.unscaledTime + 1.8f; })
-                .GetComponent<Image>().sprite = _circle;
-            _toast = PaintedText(Rect.MinMaxRect(1200f, 104f, 1660f, 140f), "Configurações em breve", 30, Color.white, Ink);
+            _toast = PaintedText(Rect.MinMaxRect(1200f, 104f, 1660f, 140f), "", 30, Color.white, Ink);
             _toast.gameObject.SetActive(false);
+        }
+
+        void BuildPaintedHub(RectTransform root, RectTransform sagaRoot, RectTransform hubRoot)
+        {
+
+            // Hub (estudo do menu do BTD6): barra de nível/ouro/gemas, Heróis, Conquistas, Loja, Baú e Configurações
+            var hub = gameObject.AddComponent<MenuHub>();
+            hub.ResetStars = () =>
+            {
+                for (int i = 0; i < _levels.Length; i++) GameSession.ClearStars(_levels[i]);
+                GameSession.ClearStars(TestLevel);
+                SceneManager.LoadScene(GameSession.MenuScene);   // recarrega o menu com tudo zerado
+            };
+            HeroDataSO krog = Campaign != null && Campaign.Heroes != null && Campaign.Heroes.Length > 0 ? Campaign.GetHero(1) : null;
+            hub.Build(root, hubRoot, _font, _rounded, krog);
+            if (!_trail) HotSpot("Settings", UiArt.MenuGear, hub.OpenSettings).GetComponent<Image>().sprite = _circle;
+            hub.OnPlay = () => { hub.SetVisible(false); sagaRoot.gameObject.SetActive(true); };
+            hub.OnPlayDaily = index =>   // missões, desafio do dia e odisseia usam o índice na Era (0..99)
+            {
+                EraSO e = Campaign != null && Campaign.Eras != null && Campaign.Eras.Length > 0 ? Campaign.Eras[0] : null;   // sempre na Era 1
+                if (e != null && e.Levels != null && index >= 0 && index < e.Levels.Length && e.Levels[index] != null) StartLevel(e.Levels[index]);
+            };
+            UnityAction back = () => { sagaRoot.gameObject.SetActive(false); hub.SetVisible(true); };
+            if (_trail) TrailCorners(sagaRoot, back, hub.OpenSettings);
+            else { ChapterBar(sagaRoot); BackButton(sagaRoot, back); }
+            bool saga = _openSaga;
+            _openSaga = false;
+            sagaRoot.gameObject.SetActive(saga);
+            hub.SetVisible(!saga);
 
             int first = 0;
             for (int i = 0; i < 10; i++) if (_levels[i] != null && GameSession.BestStars(_levels[i]) < 3) { first = i; break; }
             SelectLevel(first);
+        }
+
+        /// <summary>Volta do mapa da saga para o hub: botão redondo no canto de cima, à esquerda.</summary>
+        void BackButton(RectTransform parent, UnityAction onClick)
+        {
+            var r = New("BackToHub", parent);
+            r.anchorMin = r.anchorMax = r.pivot = new Vector2(0f, 1f);
+            r.anchoredPosition = new Vector2(28f, -24f);
+            r.sizeDelta = new Vector2(220f, 92f);
+            var img = r.gameObject.AddComponent<Image>();
+            img.sprite = _rounded;
+            img.type = Image.Type.Sliced;
+            img.color = Wood;
+            var o = r.gameObject.AddComponent<Outline>();
+            o.effectColor = Ink;
+            o.effectDistance = new Vector2(3f, -3f);
+            var b = r.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            b.onClick.AddListener(onClick);
+            var t = AddText(New("Text", r), "VOLTAR", 36, Color.white);
+            Stretch((RectTransform)t.transform);
+            t.fontStyle = FontStyles.Bold;
+            t.outlineWidth = 0.25f;
+            t.outlineColor = Ink;
+            t.raycastTarget = false;
+        }
+
+        /// <summary>Ao voltar de uma partida, o menu abre direto no mapa da saga (não no hub).</summary>
+        static bool _openSaga;
+        /// <summary>Capítulo mostrado no mapa da saga (1..10). Trocar de capítulo recarrega o menu já no mapa.</summary>
+        static int _chapter = 1;
+        /// <summary>Sub-bioma de cada capítulo (índice = capítulo − 1). Bíblia §4.1 a §4.5.</summary>
+        static readonly string[] SubBiomeNames =
+            { "Estrada da Saga", "Tundra Gelada", "Tundra Gelada", "Estepe Glacial", "Estepe Glacial", "Estepe Glacial",
+              "Crescente Fértil", "Crescente Fértil", "Cavernas Profundas", "Cavernas Profundas",
+              "Mesopotâmia", "Mesopotâmia", "Templos do Egito", "Templos do Egito", "Grécia", "Grécia",
+              "Roma", "Roma", "Roma", "Colosso de Rodes",
+              "Costas Vikings", "Costas Vikings", "Rotas do Deserto", "Florestas Francas", "Florestas Francas",
+              "Estepes Mongóis", "Estepes Mongóis", "Cerco ao Castelo", "Cerco ao Castelo", "Muralhas de Constantinopla",
+              "Oficinas de Mainz", "Oficinas de Mainz", "Portos do Atlântico", "Portos do Atlântico", "Ateliês de Florença",
+              "Ateliês de Florença", "Cidades Reformadas", "Cidades Reformadas", "Observatórios", "Fábricas a Vapor",
+              "Campos Napoleônicos", "Inverno Russo", "Cidades Fabris", "Cidades Fabris", "Laboratórios Atômicos",
+              "Laboratórios Atômicos", "Bunkers de Criptografia", "Bunkers de Criptografia", "Data Center Sentinela", "Base Lunar" };
+        static readonly string[] EraTitles =
+            { "Era 1 · Pré-História", "Era 2 · Antiguidade", "Era 3 · Idade Média", "Era 4 · Idade Moderna", "Era 5 · Contemporânea" };
+
+        /// <summary>
+        /// Era cuja arte pintada (menu e mapa da saga) é usada: a do capítulo aberto, se já existir em Resources;
+        /// senão, a da Era 1 (campo Era do inspetor), tingida com o tom da era (EraTint) até a arte nova chegar.
+        /// </summary>
+        int ArtEra => UiArt.MenuMain(SagaEra) != null || UiArt.SagaMap(SagaEra) != null ? SagaEra : Era;
+
+        /// <summary>Tom sobre a arte emprestada da Era 1 (Bíblia §4: areia, verde-musgo, sépia, aço).</summary>
+        Color EraTint
+        {
+            get
+            {
+                if (ArtEra == SagaEra) return Color.white;
+                switch (SagaEra)
+                {
+                    case 2: return new Color(1f, 0.88f, 0.66f);
+                    case 3: return new Color(0.82f, 0.92f, 0.8f);
+                    case 4: return new Color(0.95f, 0.85f, 0.74f);
+                    default: return new Color(0.78f, 0.84f, 0.98f);
+                }
+            }
+        }
+
+        /// <summary>Era do capítulo aberto no mapa da saga: capítulos 1–10 = Era 1, 11–20 = Era 2…</summary>
+        static int SagaEra => (Mathf.Max(1, _chapter) - 1) / 10 + 1;
+        static string SubBiome(int chapter) => chapter >= 1 && chapter <= SubBiomeNames.Length ? SubBiomeNames[chapter - 1] : "";
+
+        /// <summary>As 10 fases do capítulo escolhido.</summary>
+        LevelDataSO[] ChapterLevels(EraSO era)
+        {
+            var levels = new LevelDataSO[10];
+            int first = ((Mathf.Max(1, _chapter) - 1) % 10) * 10;   // posição do capítulo dentro da era
+            for (int i = 0; i < 10; i++)
+                levels[i] = era != null && era.Levels != null && first + i < era.Levels.Length ? era.Levels[first + i] : null;
+            return levels;
+        }
+
+        EraSO CurrentEra => EraData(SagaEra);
+        EraSO EraData(int era) => Campaign != null && Campaign.Eras != null && era >= 1 && era - 1 < Campaign.Eras.Length ? Campaign.Eras[era - 1] : null;
+
+        /// <summary>Fase global (1..500) → asset, procurando na era certa.</summary>
+        LevelDataSO LevelAt(int global)
+        {
+            EraSO era = EraData(BalanceFormulas.EraOf(global));
+            int i = BalanceFormulas.LevelInEra(global) - 1;
+            return era != null && era.Levels != null && i >= 0 && i < era.Levels.Length ? era.Levels[i] : null;
+        }
+
+        /// <summary>Capítulo 1 sempre aberto; os outros abrem ao vencer o chefe do capítulo anterior (fase 10, 20…).</summary>
+        bool IsChapterUnlocked(int chapter)
+        {
+            if (chapter <= 1) return true;
+            LevelDataSO boss = LevelAt((chapter - 1) * 10);   // chefe do capítulo anterior (o 100 abre a Era 2)
+            return boss != null && PlayerProfile.Data.WonLevels.Contains(boss.name);
+        }
+
+        bool ChapterExists(int chapter)
+        {
+            return chapter >= 1 && chapter <= BalanceFormulas.TotalLevels / 10 && LevelAt((chapter - 1) * 10 + 1) != null;
+        }
+
+        /// <summary>Barra "‹  Capítulo N · sub-bioma  ›" no alto do mapa da saga.</summary>
+        void ChapterBar(RectTransform parent)
+        {
+            var bar = New("ChapterBar", parent);
+            bar.anchorMin = bar.anchorMax = bar.pivot = new Vector2(0.5f, 1f);
+            bar.anchoredPosition = new Vector2(0f, -22f);
+            bar.sizeDelta = new Vector2(760f, 92f);
+            var bg = bar.gameObject.AddComponent<Image>();
+            bg.sprite = _rounded;
+            bg.type = Image.Type.Sliced;
+            bg.color = new Color(WoodDark.r, WoodDark.g, WoodDark.b, 0.92f);
+            var label = AddText(New("Text", bar), "Capítulo " + _chapter + "  ·  " + SubBiome(_chapter), 36, Color.white);
+            Stretch((RectTransform)label.transform);
+            var prev = MakeButton(bar, "<", new Vector2(0f, 0.5f), new Vector2(8f, -38f), new Vector2(84f, 76f), Wood, () => GoToChapter(_chapter - 1));
+            prev.interactable = _chapter > 1;
+            bool nextOpen = ChapterExists(_chapter + 1);
+            var next = MakeButton(bar, ">", new Vector2(1f, 0.5f), new Vector2(-92f, -38f), new Vector2(84f, 76f), nextOpen && IsChapterUnlocked(_chapter + 1) ? Green : StarOff,
+                                  () => GoToChapter(_chapter + 1));
+            next.interactable = nextOpen;
+        }
+
+        void ShowToast(string text)
+        {
+            if (_toast == null) { Debug.Log("[Menu] " + text); return; }
+            _toast.text = text;
+            _toast.gameObject.SetActive(true);
+            _toastUntil = Time.unscaledTime + 3f;
+        }
+
+        void GoToChapter(int chapter)
+        {
+            if (!ChapterExists(chapter)) return;
+            if (!IsChapterUnlocked(chapter))
+            {
+                ShowToast("Vença o chefe da fase " + ((chapter - 1) * 10) + " para abrir o capítulo " + chapter);
+                return;
+            }
+            _chapter = chapter;
+            _openSaga = true;
+            SceneManager.LoadScene(GameSession.MenuScene);
         }
 
         Sprite OwnSprite(Texture2D t)
@@ -245,12 +457,11 @@ namespace ChronoDefense.UI
 
         void BuildSaga(RectTransform root)
         {
-            EraSO era = Campaign != null && Campaign.Eras != null && Era - 1 < Campaign.Eras.Length ? Campaign.Eras[Era - 1] : null;
-            _levels = new LevelDataSO[10];
-            for (int i = 0; i < 10; i++) _levels[i] = era != null && era.Levels != null && i < era.Levels.Length ? era.Levels[i] : null;
+            EraSO era = CurrentEra;   // era do capítulo aberto (cap. 11+ = Antiguidade)
+            _levels = ChapterLevels(era);
 
             // Mapa (proporção da arte), à esquerda
-            Texture2D mapTex = UiArt.SagaMap(Era);
+            Texture2D mapTex = UiArt.SagaMap(ArtEra);
             float mapH = 1040f, mapW = mapH * UiArt.SagaMapSize.x / UiArt.SagaMapSize.y;
             var map = New("SagaMap", root);
             map.anchorMin = map.anchorMax = new Vector2(0.5f, 0.5f);
@@ -258,6 +469,7 @@ namespace ChronoDefense.UI
             map.anchoredPosition = new Vector2(-330f, 0f);
             var mapImg = map.gameObject.AddComponent<RawImage>();
             mapImg.texture = mapTex;
+            mapImg.color = EraTint;
             mapImg.raycastTarget = false;
 
             // Pedras das fases sobre a estrada, com as estrelas conquistadas
@@ -307,7 +519,7 @@ namespace ChronoDefense.UI
 
             // Painel da fase escolhida, à direita
             MakeText(root, "CHRONO DEFENSE", 92, Yellow, new Vector2(0.5f, 1f), new Vector2(560, -30), new Vector2(900, 110));
-            MakeText(root, Era == 1 ? "Era 1 · Pré-História" : $"Era {Era}", 38, Color.white, new Vector2(0.5f, 1f), new Vector2(560, -135), new Vector2(900, 50));
+            MakeText(root, EraTitles[Mathf.Clamp(SagaEra, 1, EraTitles.Length) - 1], 38, Color.white, new Vector2(0.5f, 1f), new Vector2(560, -135), new Vector2(900, 50));
 
             var panel = New("Selected", root);
             panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f);
@@ -372,16 +584,24 @@ namespace ChronoDefense.UI
             if (level == null) return;
             if (_selected == i) { Play(level); return; }   // tocar de novo na pedra já escolhida = jogar
             _selected = i;
-            _selTitle.text = "Fase " + (i + 1);
+            _selTitle.text = "Fase " + ((_chapter - 1) * 10 + i + 1);
             _selMap.text = level.Layout != null && !string.IsNullOrEmpty(level.Layout.DisplayName) ? level.Layout.DisplayName : "";
             if (level.Layout != null)
             {
-                if (!_thumbs.TryGetValue(level, out Texture2D t)) { t = Own(MapThumbnail(level.Layout, level.ResolvedBiome, _thumbW, _thumbH)); _thumbs[level] = t; }
+                Texture2D ground = _thumbGround != null ? Resources.Load<Texture2D>("Sprites/Environment/" + level.ResolvedBiome + "/ENV_Ground") : null;
+                if (_thumbGround != null)
+                {
+                    _thumbGround.texture = ground;
+                    _thumbGround.enabled = ground != null;
+                    _thumbGround.uvRect = new Rect(0f, 0f, 2.6f, 1.25f);   // ~10 m por repetição, como na partida
+                }
+                if (!_thumbs.TryGetValue(level, out Texture2D t)) { t = Own(MapThumbnail(level.Layout, level.ResolvedBiome, _thumbW, _thumbH, ground != null)); _thumbs[level] = t; }
                 _selThumb.texture = t;
             }
             int stars = GameSession.BestStars(level);
             for (int k = 0; k < 3; k++)
-                _selStars[k].color = k < stars ? (_painted ? Color.white : Yellow) : (_painted ? Color.clear : StarOff);   // pintado: a casa escura já está na arte
+                _selStars[k].color = _trail ? (k < stars ? HubGold : new Color(0.12f, 0.1f, 0.08f, 0.9f))
+                                   : k < stars ? (_painted ? Color.white : Yellow) : (_painted ? Color.clear : StarOff);   // pintado: a casa escura já está na arte
             _selBoss.SetActive(level.Boss != null);
             if (_rings != null) for (int k = 0; k < _rings.Length; k++) _rings[k].gameObject.SetActive(k == i);
         }
@@ -498,10 +718,19 @@ namespace ChronoDefense.UI
             }
         }
 
+        /// <summary>Abre a escolha de dificuldade e modo (estilo BTD6); JOGAR nela carrega a fase.</summary>
         static void Play(LevelDataSO level)
         {
             if (level == null) return;
+            string map = level.Layout != null && !string.IsNullOrEmpty(level.Layout.DisplayName) ? " · " + level.Layout.DisplayName : "";
+            DifficultyPicker.Show(level, "Fase " + level.LevelInEra + map, () => StartLevel(level));
+        }
+
+        static void StartLevel(LevelDataSO level)
+        {
+            if (level == null) return;
             GameSession.SelectedLevel = level;
+            _openSaga = true;
             SceneManager.LoadScene(GameSession.GameplayScene);
         }
 
@@ -510,7 +739,8 @@ namespace ChronoDefense.UI
         /// Desenha o quadro do layout (CameraBounds) visto de cima: chão do bioma, sombra e contorno do caminho e
         /// lajotas. Mantém a proporção do mapa (sobra = borda mais escura). Feito uma vez ao abrir o menu.
         /// </summary>
-        static Texture2D MapThumbnail(LevelLayoutSO l, GroundStyle biome, int w, int h)
+        /// <param name="overPaintedGround">true = fundo transparente e caminho de terra (o chão pintado fica atrás).</param>
+        static Texture2D MapThumbnail(LevelLayoutSO l, GroundStyle biome, int w, int h, bool overPaintedGround = false)
         {
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             Bounds b = l.CameraBounds;
@@ -527,6 +757,7 @@ namespace ChronoDefense.UI
                 default: ground = new Color32(228, 239, 246, 255); frame = new Color32(160, 186, 204, 255); stone = new Color32(163, 156, 146, 255); break;
             }
             Color edge = new Color32(75, 70, 63, 255);
+            Color dirt = new Color32(216, 183, 122, 255);   // terra pintada (ENV_Path) da mata e da savana
             float half = l.PathWidth * 0.5f;
             Vector3[] p = l.PathPolyline;
             var px = new Color32[w * h];
@@ -544,6 +775,17 @@ namespace ChronoDefense.UI
                     d = Mathf.Min(d, Vector2.Distance(new Vector2(wx, wz), a + ab * t));
                 }
                 Color c = inside ? ground : frame;
+                if (overPaintedGround)
+                {
+                    // só o caminho: beiço de grama clara, contorno de terra escura e terra batida (como no jogo)
+                    c = !inside ? new Color(0f, 0f, 0f, 0.25f) : Color.clear;
+                    if (d < half + 0.9f) c = new Color(0f, 0f, 0f, 0.22f);
+                    if (d < half + 0.45f) c = new Color32(142, 209, 75, 255);
+                    if (d < half + 0.1f) c = new Color32(110, 74, 42, 255);
+                    if (d < half - 0.15f) c = biome == GroundStyle.Forest || biome == GroundStyle.Savanna ? dirt : stone;
+                    px[y * w + x] = c;
+                    continue;
+                }
                 if (d < half + 0.9f) c = Color.Lerp(c, Color.black, 0.18f);   // sombra
                 if (d < half + 0.3f) c = edge;                                  // contorno
                 if (d < half) c = stone;                                         // lajotas

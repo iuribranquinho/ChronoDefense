@@ -1,0 +1,127 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 729a16c8edc5a9043974643a96f372b5, type: 3}
+  m_Name: THM_E3_Castle
+  m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.EraBiomeThemeSO
+  Id: 3
+  EraIndex: 3
+  AccentRune: {r: 0.12156863, g: 0.5411765, b: 0.35686275, a: 1}
+  ShadowTint: {r: 0.29882354, g: 0.3364706, b: 0.39058825, a: 1}
+  CorruptionTint: {r: 0.23137255, g: 0.11764706, b: 0.32941177, a: 1}
+  MainLightColor: {r: 0.9019608, g: 0.9254902, b: 1, a: 1}
+  MainLightIntensity: 1
+  MainLightEuler: {x: 45, y: 135, z: 0}
+  AmbientSky: {r: 0.49803922, g: 0.56078434, b: 0.6509804, a: 1}
+  AmbientEquator: {r: 0.654902, g: 0.7019608, b: 0.627451, a: 1}
+  AmbientGround: {r: 0.22745098, g: 0.22745098, b: 0.18039216, a: 1}
+  FogColor: {r: 0.5568628, g: 0.6039216, b: 0.65882355, a: 1}
+  FogStart: 35
+  FogEnd: 85
+  PostProcess:
+    m_AssetGUID: 
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  Backdrop:
+    m_AssetGUID: 
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  Pedestal:
+    m_AssetGUID: a3865fa601b0aaa4f86ca04279de1154
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  RuneDecal:
+    m_AssetGUID: 
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  Portal:
+    m_AssetGUID: 
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  Core:
+    m_AssetGUID: b2b9b3a31d24df0488cfa0fe36047c10
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  Props:
+  - SubBiomeName: Costas Vikings
+    FirstChapter: 21
+    LastChapter: 22
+    Entries: []
+  - SubBiomeName: Rotas do Deserto
+    FirstChapter: 23
+    LastChapter: 23
+    Entries: []
+  - SubBiomeName: Florestas Francas
+    FirstChapter: 24
+    LastChapter: 25
+    Entries: []
+  - SubBiomeName: "Estepes Mong\xF3is"
+    FirstChapter: 26
+    LastChapter: 27
+    Entries: []
+  - SubBiomeName: Cerco ao Castelo
+    FirstChapter: 28
+    LastChapter: 29
+    Entries: []
+  - SubBiomeName: Muralhas de Constantinopla
+    FirstChapter: 30
+    LastChapter: 30
+    Entries: []
+  TowerSkins:
+  - Archetype: 0
+    BaseL1:
+      m_AssetGUID: c4581566dec87a3408a640e9be50f8dd
+      m_SubObjectName: 
+      m_SubObjectType: 
+      m_SubObjectGUID: 
+      m_EditorAssetChanged: 0
+    PathL2: []
+    PathL3: []
+  - Archetype: 1
+    BaseL1:
+      m_AssetGUID: 7c34b2689b3e91d4a8c4a01801cb5fce
+      m_SubObjectName: 
+      m_SubObjectType: 
+      m_SubObjectGUID: 
+      m_EditorAssetChanged: 0
+    PathL2: []
+    PathL3: []
+  - Archetype: 2
+    BaseL1:
+      m_AssetGUID: b919e81e18386234ea85b3a9356e7303
+      m_SubObjectName: 
+      m_SubObjectType: 
+      m_SubObjectGUID: 
+      m_EditorAssetChanged: 0
+    PathL2: []
+    PathL3: []
+  - Archetype: 3
+    BaseL1:
+      m_AssetGUID: 1ce714cfa9c78c448bcb78b1d1f5da56
+      m_SubObjectName: 
+      m_SubObjectType: 
+      m_SubObjectGUID: 
+      m_EditorAssetChanged: 0
+    PathL2: []
+    PathL3: []
+  Music: {fileID: 0}

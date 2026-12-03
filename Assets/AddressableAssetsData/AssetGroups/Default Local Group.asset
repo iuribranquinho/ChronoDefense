@@ -15,6 +15,24 @@ MonoBehaviour:
   m_GroupName: Default Local Group
   m_GUID: c4bdff3d9f1259a42878571b8dd86bb7
   m_SerializeEntries:
+  - m_GUID: 0014fc608b487fc4786e209243e52639
+    m_Address: HER_01_Krog_Rigged
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 05f2ffe6dea608e489a4dd566895d88b
+    m_Address: BOS_100_PrimordialBeast_Prov
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 0df336381647571449092738b6d46e14
+    m_Address: HER_02_Gara
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: 18e64c35ff0ebd2488a5130f37a2c859
     m_Address: TWR_E1_Alchemist
     m_ReadOnly: 0
@@ -27,8 +45,26 @@ MonoBehaviour:
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: 272f32392b95f254184cdac2e72742dd
+    m_Address: BOS_030_CaveBear
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: 2a11fe1dfcddba54095a5fb778b65bf9
     m_Address: TWR_E1_Marksman
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 2ee00f05c66ffff428a13c9b7627b3a8
+    m_Address: BOS_070_Glyptodon_Prov
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 3d3e6164c3fc7bc49a0dcfde2ed593ab
+    m_Address: BOS_050_TerrorBird_Prov
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
@@ -39,8 +75,26 @@ MonoBehaviour:
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: 6b605459621f6a34ab397a6334bf839a
+    m_Address: BOS_090_CaveLion_Prov
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 7c34b2689b3e91d4a8c4a01801cb5fce
+    m_Address: TWR_E1_Thrower
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: 7d65f14f05f5b72498512ec4ef5d3ebc
     m_Address: BOS_010_MammothAlpha
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: 8286010b00697cf4982680f9652c0f27
+    m_Address: BOS_080_Megatherium_Prov
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
@@ -57,14 +111,38 @@ MonoBehaviour:
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: a823dea38ef026549a2c497e311a829b
+    m_Address: BOS_040_WoollyRhino_Prov
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: b2b9b3a31d24df0488cfa0fe36047c10
     m_Address: ENV_E1_ChronoCore
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: b919e81e18386234ea85b3a9356e7303
+    m_Address: TWR_E1_Shaman
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: c4581566dec87a3408a640e9be50f8dd
+    m_Address: TWR_E1_Hunter
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: e9fb44038164d694a841d8f727bbfc96
     m_Address: ENV_E1_KrogCave
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: f585740009766a84b974b6e0043c009f
+    m_Address: BOS_020_SabreToothPack
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0

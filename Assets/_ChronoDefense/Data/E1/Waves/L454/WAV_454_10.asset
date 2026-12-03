@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b45553a8b8cab4543b09be0b39611e36, type: 3}
+  m_Name: WAV_454_10
+  m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.WaveDataSO
+  Groups:
+  - Enemy: {fileID: 11400000, guid: 663ab91d156fdb84d8320fc301ebeb81, type: 2}
+    Count: 1
+    StartDelay: 0
+    Interval: 1.4
+    SpawnPointIndex: 0
+  - Enemy: {fileID: 11400000, guid: d4dad1b0c9ab9e14da6f887f51bd6493, type: 2}
+    Count: 1
+    StartDelay: 2.5
+    Interval: 0.8
+    SpawnPointIndex: 0
+  - Enemy: {fileID: 11400000, guid: 6f8bdbf0a89a7fc40bf974505aad6daa, type: 2}
+    Count: 2
+    StartDelay: 5
+    Interval: 0.8
+    SpawnPointIndex: 0
+  - Enemy: {fileID: 11400000, guid: 3f39ac8f149124847bf89ba85eed32bc, type: 2}
+    Count: 3
+    StartDelay: 7.5
+    Interval: 0.8
+    SpawnPointIndex: 0
+  - Enemy: {fileID: 11400000, guid: 5d9c308c30b62464383d82a84f985a84, type: 2}
+    Count: 1
+    StartDelay: 10
+    Interval: 1.4
+    SpawnPointIndex: 0
+  BonusGoldOverride: -1

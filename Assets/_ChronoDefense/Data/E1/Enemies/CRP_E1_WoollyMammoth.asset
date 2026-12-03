@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 359c351b65d9f87408e6dacf135b06c4, type: 3}
+  m_Name: CRP_E1_WoollyMammoth
+  m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.EnemyDataSO
+  Id: 106
+  BaseHp: 1400
+  Armor: 30
+  MagicResist: 0
+  Speed: 0.6
+  Traits: 0
+  LeakWeight: 2
+  Mass: 200
+  VatMesh: {fileID: 4300000, guid: fb89742cb309dc64a9e16b65f6e82e01, type: 2}
+  VatMaterial: {fileID: 2100000, guid: faefe1dbf821e984da8d15564fb0bc70, type: 2}
+  WalkFrames: []
+  WalkCycle: 1
+  Child: {fileID: 11400000, guid: d28ad49767681f54a8b5494dabb5b80f, type: 2}
+  ChildCount: 2
+  GoldOverride: -1

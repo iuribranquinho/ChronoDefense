@@ -1,0 +1,55 @@
+feature,area,priority,original,clone,notes
+Colocar torre arrastando do painel,partida,must,yes,yes,fantasma com raio de alcance; inválido no caminho
+Ondas de inimigos seguindo o caminho,partida,must,yes,yes,inimigos entram pela borda da tela
+Dinheiro por inimigo derrotado e por rodada,partida,must,yes,yes,
+Vidas que caem quando inimigo escapa,partida,must,yes,yes,
+Botão Play e acelerar,partida,must,yes,yes,
+Upgrades em 3 caminhos com 5 tiers,partida,must,yes,yes,regra: 2 caminhos; só 1 passa do tier 2; trava 5-2-0 no UpgradeState
+Vender torre com reembolso parcial,partida,must,yes,yes,70%
+Prioridade de alvo (primeiro último forte perto),partida,must,yes,yes,
+Inimigos com camada que vira inimigo menor,inimigos,must,yes,yes,equivalente histórico por Era; 29/11 r2: EnemyDataSO.Child; Lobo Alfa → 3 lobos
+Propriedade camuflado (exige detecção),inimigos,must,yes,yes,
+Propriedade reforçado (blindado),inimigos,must,yes,yes,29/11 r4: trait Fortified (vida ×2) + anel de ferro; Rinoceronte Couraçado
+Inimigos grandes tipo dirigível,inimigos,must,yes,yes,"falta um ""dirigível"" comum; 29/11 r2: Mamute-Lanudo → 2 rinocerontes"
+Herói que sobe de nível durante a partida,heróis,must,yes,yes,29/11 r2: níveis 1–20 por XP de onda
+Menu principal com hub de botões,menus,must,yes,yes,MenuHub
+Seleção de mapa por categoria,menus,must,yes,skip,decisão do projeto: mapa da saga por Era no lugar das categorias do BTD6
+Dificuldades Fácil Médio Difícil,menus,must,yes,yes,vidas custo velocidade e rodadas; 29/11: MatchRules + tela de escolha
+Tela de vitória com recompensas,menus,must,yes,yes,
+Tela de derrota com reiniciar,menus,must,yes,yes,
+Pausa com reiniciar e sair,menus,must,yes,yes,
+Salvar partida em andamento,sistema,must,yes,yes,29/11 r2: volta no começo da onda (MatchSave)
+Jogar offline,sistema,must,yes,yes,
+Habilidades ativas em upgrades altos,partida,should,yes,partial,só a do herói
+Obstáculos que bloqueiam linha de visão,mapas,should,yes,no,
+Propriedade regenera,inimigos,should,yes,yes,trait Regen
+Chefes com fases,inimigos,should,yes,yes,Mamute Alfa
+Seleção e desbloqueio de heróis,heróis,should,yes,yes,"Salão dos heróis, resgate"
+Moeda do jogo ganha nas vitórias,progressão,should,yes,yes,Ouro do Tempo
+Recompensa reduzida ao repetir,progressão,should,yes,yes,25% por combinação de dificuldade e modo
+XP e nível do jogador,progressão,should,yes,yes,
+Desbloquear torres por nível,progressão,should,yes,partial,por capítulo (GDD §1.3)
+Medalhas por mapa e modo,progressão,should,yes,yes,29/11: PlayerProfile.Medals
+Modos com regras (só uma categoria etc.),modos,should,yes,yes,29/11: 7 modos
+Modo Impoppable/CHIMPS (difícil extremo),modos,should,yes,yes,29/11: Impossível + Desafio Puro
+Continuar após derrota pagando moeda,menus,should,yes,yes,29/11: 30/60/90 Ouro do Tempo
+Configurações de som e gráficos,menus,should,yes,yes,
+Loja estruturada sem cobrança,loja,should,yes,yes,decisão: estrutura pronta sem cobrar ainda
+Árvore de melhorias permanentes,progressão,could,yes,yes,"29/11 r3: Saber Ancestral, 14 nós em 3 ramos"
+Conquistas,progressão,could,yes,yes,
+Missões com história,progressão,could,yes,yes,"29/11 r5: 5 missões da tribo com história, regras e prêmio"
+Poderes de uso único,itens,could,yes,yes,"29/11 r4: 5 poderes, comprados com Ouro do Tempo"
+Torres instantâneas de uso único,itens,could,yes,no,
+Skins de heróis,cosméticos,could,yes,no,
+Loja de cosméticos com moeda de eventos,cosméticos,could,yes,partial,loja de cosméticos com Gemas
+Modo livre depois de vencer,modos,could,yes,yes,29/11: ondas em ciclo com vida crescente
+Desafio diário,eventos,could,yes,yes,"29/11 r3: sorteado pela data, bônus 1x/dia"
+Evento de corrida (tempo),eventos,could,yes,partial,29/11 r4: recorde de tempo por fase; sem ranking online
+Evento de chefe semanal,eventos,could,yes,no,
+Odyssey (vários mapas com torres limitadas),eventos,could,yes,yes,"29/11 r5: Odisseia semanal, 3 ilhas, tripulação, vidas passam"
+Fusão em torre suprema (paragon),partida,could,yes,no,
+Co-op para 4 jogadores,online,could,yes,skip,exige servidor; deixar para depois do lançamento
+Contested Territory (equipes),online,could,yes,skip,exige servidor e base de jogadores
+Mapas e desafios criados pela comunidade,online,could,yes,skip,é a comunidade deles
+Personagens nomes e arte da Ninja Kiwi,marca,must,yes,skip,pertence à Ninja Kiwi; o Chrono Defense usa os próprios
+Versões Netflix e Apple Arcade,distribuição,could,yes,skip,acordos de parceria

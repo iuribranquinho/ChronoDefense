@@ -57,17 +57,41 @@ MonoBehaviour:
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 2
-      Modifiers: []
+      Modifiers:
+      - Stat: 0
+        Op: 0
+        Value: 25
+      - Stat: 7
+        Op: 0
+        Value: 0.2
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 5
-      Modifiers: []
+      Modifiers:
+      - Stat: 0
+        Op: 1
+        Value: 1.8
+      - Stat: 2
+        Op: 0
+        Value: 1
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 15
-      Modifiers: []
+      Modifiers:
+      - Stat: 0
+        Op: 0
+        Value: 300
+      - Stat: 1
+        Op: 1
+        Value: 1.6
+      - Stat: 7
+        Op: 0
+        Value: 0.3
+      - Stat: 2
+        Op: 0
+        Value: 2
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
@@ -98,17 +122,38 @@ MonoBehaviour:
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 2
-      Modifiers: []
+      Modifiers:
+      - Stat: 1
+        Op: 1
+        Value: 0.75
+      - Stat: 0
+        Op: 0
+        Value: 4
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 5
-      Modifiers: []
+      Modifiers:
+      - Stat: 1
+        Op: 1
+        Value: 0.7
+      - Stat: 0
+        Op: 0
+        Value: 6
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 15
-      Modifiers: []
+      Modifiers:
+      - Stat: 1
+        Op: 1
+        Value: 0.6
+      - Stat: 0
+        Op: 0
+        Value: 10
+      - Stat: 3
+        Op: 0
+        Value: 1.2
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
@@ -142,17 +187,38 @@ MonoBehaviour:
       GrantsCamoDetection: 1
       SocketAccessory: 
     - CostMultiplier: 2
-      Modifiers: []
+      Modifiers:
+      - Stat: 2
+        Op: 0
+        Value: 1.5
+      - Stat: 6
+        Op: 0
+        Value: 0.1
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 5
-      Modifiers: []
+      Modifiers:
+      - Stat: 6
+        Op: 0
+        Value: 0.15
+      - Stat: 0
+        Op: 0
+        Value: 10
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 15
-      Modifiers: []
+      Modifiers:
+      - Stat: 6
+        Op: 0
+        Value: 0.25
+      - Stat: 0
+        Op: 0
+        Value: 20
+      - Stat: 7
+        Op: 0
+        Value: 0.3
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 

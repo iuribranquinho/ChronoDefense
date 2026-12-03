@@ -10,7 +10,7 @@ using UnityEngine;
 
 namespace ChronoDefense.UI
 {
-    public sealed class ArtLibrary : IDisposable
+    public sealed partial class ArtLibrary : IDisposable
     {
         public const string SpriteLitShader = "Universal Render Pipeline/2D/Sprite-Lit-Default";
         public const string SpriteUnlitShader = "Universal Render Pipeline/2D/Sprite-Unlit-Default";
@@ -44,7 +44,8 @@ namespace ChronoDefense.UI
         public static readonly Vector2 PropPivot = new Vector2(0.5f, 0.1f);
         public Sprite PlayIcon, FastIcon, BoltIcon;   // HUD estilo BTD6
         public Material SoldierMaterial, BarBackMaterial, BarFillMaterial;   // soldados do Guardião (instanciados)
-        public Material FireGroundMaterial, FlameMaterial;   // habilidade de fogo: chão queimando e chamas
+        public Material FireGroundMaterial, FlameMaterial;
+        public Material FortifiedMaterial;   // anel de placas de ferro sob inimigos reforçados (BTD6 "Fortified")   // habilidade de fogo: chão queimando e chamas
         /// <summary>Metros cobertos por uma repetição da textura do chão.</summary>
         public const float GroundTileMeters = 10f;
         public Sprite Pedestal, RuneRing, RuneGlyph, RangeRing, Lair, Core, Warning;
@@ -53,6 +54,7 @@ namespace ChronoDefense.UI
         public Sprite HeroIcon;
         public Mesh QuadXZ, QuadUpright, QuadCenter;
         public Material[] CreepMaterials;   // índice = EnemyDataSO.PoolId
+        public Texture2D[] CreepTokens;     // ficha desenhada (null = tem modelo 3D); índice = PoolId
         public float[] CreepScale;
 
         // Escala visual das unidades (Referencia_BTD6.md §2). No BTD6 uma torre ocupa ~7% da largura do mapa;
@@ -64,6 +66,43 @@ namespace ChronoDefense.UI
         public const float CreepVisualScale = 2.5f;
         /// <summary>Pedestal Ø 1,6 → 2,8 m para caber a unidade ampliada (MvpDataGenerator.PedestalRadius).</summary>
         public const float PedestalScale = 1.75f;
+        // Projétil 3D por herói do loadout (índice = HeroDataSO no Loadout); null = desenho 2D (ProjectileMaterials[4])
+        public Mesh[] HeroProjMesh = new Mesh[0];
+        public Material[] HeroProjMat = new Material[0];
+        public Vector3[] HeroProjCenter = new Vector3[0];   // centro da malha (o projétil gira em torno dele)
+
+        /// <summary>Liga o projétil 3D de cada herói do loadout (a lança de verdade do Krog). Chamado no carregamento.</summary>
+        public void SetHeroProjectiles(ChronoDefense.Data.HeroDataSO[] loadout)
+        {
+            int n = loadout != null ? loadout.Length : 0;
+            HeroProjMesh = new Mesh[n];
+            HeroProjMat = new Material[n];
+            HeroProjCenter = new Vector3[n];
+            for (int i = 0; i < n; i++)
+            {
+                var h = loadout[i];
+                if (h == null || h.ProjectileMesh == null || h.ProjectileMaterial == null) continue;
+                HeroProjMesh[i] = h.ProjectileMesh;
+                HeroProjMat[i] = h.ProjectileMaterial;
+                HeroProjCenter[i] = h.ProjectileMesh.bounds.center;
+            }
+        }
+
+        // Projétil 3D por arquétipo de campeão (0..3), tirado da lança que o modelo segura (o Caçador); null = 2D
+        public readonly Mesh[] TowerProjMesh = new Mesh[4];
+        public readonly Material[] TowerProjMat = new Material[4];
+        public readonly Vector3[] TowerProjCenter = new Vector3[4];
+
+        public void SetTowerProjectile(int archetype, Mesh mesh, Material mat)
+        {
+            if (archetype < 0 || archetype >= TowerProjMesh.Length || mesh == null || mat == null) return;
+            TowerProjMesh[archetype] = mesh;
+            TowerProjMat[archetype] = mat;
+            TowerProjCenter[archetype] = mesh.bounds.center;
+        }
+
+        public Mesh[][] CreepFrames;        // caminhada do Mixamo em quadros (null = passo procedural)
+        public float[] CreepCycle;          // segundos por ciclo da caminhada
         public Mesh[] CreepMeshes;          // QuadUpright (sprite) ou EnemyDataSO.VatMesh (modelo 3D)
         public bool[] CreepIs3D;            // 3D: gira na direção do movimento em vez de billboard
         public Material[] ProjectileMaterials; // índice = TowerArchetype (+ herói no 4)
@@ -114,7 +153,7 @@ namespace ChronoDefense.UI
         public Color AmbientGround { get; private set; } = Color.gray;
 
         /// <param name="ground">Bioma já resolvido (LevelDataSO.ResolvedBiome).</param>
-        public void Build(EnemyDataSO[] enemies, Color accent, GroundStyle ground = GroundStyle.Meadow)
+        public void Build(EnemyDataSO[] enemies, Color accent, GroundStyle ground = GroundStyle.Meadow, int era = 1)
         {
             Ground = ground == GroundStyle.Auto ? GroundStyle.Tundra : ground;
             bool tundra = Ground == GroundStyle.Tundra;
@@ -153,6 +192,7 @@ namespace ChronoDefense.UI
                 case GroundStyle.Highland: tree = Leafy(); BorderTrees = new[] { Pine, Pine, tree }; break;
                 default: BorderTrees = new[] { Pine }; break;
             }
+            BuildLandmarks(era);   // obeliscos, torres, moinhos, chaminés (eras 2–5)
             PlayIcon = MakeSprite("PlayIcon", 128, 128, p => Triangle(p, 0.5f), 128);
             FastIcon = MakeSprite("FastIcon", 128, 128, p => Over(Triangle(p + new float2(0.17f, 0f), 0.36f), Triangle(p - new float2(0.17f, 0f), 0.36f)), 128);
             BoltIcon = MakeSprite("BoltIcon", 128, 128, BoltPixel, 128);
@@ -178,9 +218,12 @@ namespace ChronoDefense.UI
 
             // Creeps: um material instanciado por tipo (1 draw call por tipo, GDD §3.5)
             CreepMaterials = new Material[enemies.Length];
+            CreepTokens = new Texture2D[enemies.Length];
             CreepScale = new float[enemies.Length];
             CreepMeshes = new Mesh[enemies.Length];
             CreepIs3D = new bool[enemies.Length];
+            CreepFrames = new Mesh[enemies.Length][];
+            CreepCycle = new float[enemies.Length];
             for (int i = 0; i < enemies.Length; i++)
             {
                 EnemyDataSO e = enemies[i];
@@ -192,22 +235,32 @@ namespace ChronoDefense.UI
                     CreepMaterials[i] = e.VatMaterial;
                     CreepScale[i] = 1f;
                     CreepIs3D[i] = true;
+                    if (e.WalkFrames != null && e.WalkFrames.Length > 1 && System.Array.IndexOf(e.WalkFrames, null) < 0)
+                    {
+                        CreepFrames[i] = e.WalkFrames;
+                        CreepCycle[i] = Mathf.Max(0.2f, e.WalkCycle);
+                    }
                     continue;
                 }
                 CreepMeshes[i] = QuadUpright;
                 bool boss = e is BossDataSO;
                 Color body = CreepColor(e);
-                var tex = Own(DrawTexture(128, 128, p => CreepPixel(p, body, boss)));
+                CreepShape shape = ShapeOf(e);
+                var tex = Own(DrawTexture(128, 128, p => shape == CreepShape.Blob ? CreepPixel(p, body, boss) : ShapedCreepPixel(p, body, boss, shape, e)));
                 CreepMaterials[i] = Own(InstancedUnlit(tex, "MAT_" + e.name));
-                CreepScale[i] = boss ? 2.6f : math.lerp(0.95f, 1.35f, math.saturate((e.Mass - 10f) / 70f));
+                if (CreepTokens != null && i < CreepTokens.Length) CreepTokens[i] = tex;
+                CreepScale[i] = boss ? 2.6f : e.Mass >= 150f ? 1.9f : math.lerp(0.95f, 1.35f, math.saturate((e.Mass - 10f) / 70f));
             }
 
             // Projéteis (26/11): o que cada campeão realmente arremessa. Lanças são desenhadas na horizontal
             // (ponta em +X) e o UnitRenderer as alinha com a direção do voo; pedras e orbes giram de frente.
             ProjectileMaterials = new Material[5];
-            var spear = Own(DrawTexture(256, 64, p => SpearPixel(p, false)));
-            var boulder = Own(DrawTexture(64, 64, BoulderPixel));
-            var orb = Own(DrawTexture(64, 64, OrbPixel));
+            // Eras 2–5 (GDD §7.1): flecha (2–3) e bala (4–5) no Atirador; bala de canhão (4–5) no Lançador; o orbe
+            // do Alquimista ganha a cor da era (luz dourada, branca, frasco verde, raio elétrico)
+            var spear = Own(era <= 1 ? DrawTexture(256, 64, p => SpearPixel(p, false))
+                          : era <= 3 ? DrawTexture(256, 64, ArrowPixel) : DrawTexture(256, 64, BulletPixel));
+            var boulder = Own(era >= 4 ? DrawTexture(64, 64, CannonballPixel) : DrawTexture(64, 64, BoulderPixel));
+            var orb = Own(era <= 1 ? DrawTexture(64, 64, OrbPixel) : DrawTexture(64, 64, p => EraOrbPixel(p, era)));
             var fireSpear = Own(DrawTexture(256, 64, p => SpearPixel(p, true)));
             ProjectileMaterials[0] = Own(InstancedUnlit(spear, "MAT_Proj_Spear"));          // Caçador
             ProjectileMaterials[1] = Own(InstancedUnlit(boulder, "MAT_Proj_Boulder"));      // Catapulta
@@ -215,12 +268,15 @@ namespace ChronoDefense.UI
             ProjectileMaterials[3] = ProjectileMaterials[1];                                // Guardião: pedra menor
             ProjectileMaterials[4] = Own(InstancedUnlit(fireSpear, "MAT_Proj_FireSpear"));  // Krog
 
-            SoldierMaterial = Own(InstancedUnlit(Own(DrawTexture(128, 192, SoldierPixel)), "MAT_Soldier"));
+            SoldierMaterial = Own(InstancedUnlit(Own(era <= 1 ? DrawTexture(128, 192, SoldierPixel) : DrawTexture(128, 192, p => EraSoldierPixel(p, era))), "MAT_Soldier"));
             SoldierMaterial.SetFloat("_Cull", 0f);   // espelhado (escala X negativa) quando olha para a esquerda
             FireGroundMaterial = Own(InstancedUnlit(Own(DrawTexture(256, 256, FireGroundPixel)), "MAT_FireGround"));
             FireGroundMaterial.SetFloat("_Cull", 0f);
             FlameMaterial = Own(InstancedUnlit(Own(DrawTexture(64, 96, FlamePixel)), "MAT_Flame"));
             FlameMaterial.SetFloat("_Cull", 0f);
+            FortifiedMaterial = Own(InstancedUnlit(Own(DrawTexture(128, 128, FortifiedRingPixel)), "MAT_FortifiedRing"));
+            FortifiedMaterial.SetFloat("_Cull", 0f);
+            BuildSkillVfx();
             BarBackMaterial = Own(InstancedUnlit(Own(DrawTexture(8, 8, p => Hex("#1E1A16"))), "MAT_BarBack"));
             BarFillMaterial = Own(InstancedUnlit(Own(DrawTexture(8, 8, p => Hex("#5BD43A"))), "MAT_BarFill"));
 
@@ -611,6 +667,24 @@ namespace ChronoDefense.UI
             float spark = math.abs(math.sin(math.atan2(p.y - 0.5f, p.x - 0.5f) * 4f));
             if (d > 0.3f && d < 0.4f && spark > 0.92f) c = Color.white;
             c.a = Aa(d - 0.44f, 0.02f);
+            return c;
+        }
+
+        /// <summary>Anel de 8 placas de ferro rebitadas com contorno escuro (lido de longe como "blindado").</summary>
+        static Color FortifiedRingPixel(float2 p)
+        {
+            float2 d = p - 0.5f;
+            float r = math.length(d) * 2f;
+            if (r < 0.62f || r > 0.98f) return Color.clear;
+            float ang = math.atan2(d.y, d.x) / (2f * math.PI) + 0.5f;           // 0..1
+            float seg = ang * 8f - math.floor(ang * 8f);                           // posição dentro da placa
+            if (seg < 0.06f || seg > 0.94f) return Color.clear;                    // fresta entre placas
+            Color steel = Color.Lerp(Hex("#6F7880"), Hex("#C9D1D8"), math.saturate((d.y + 0.5f)));
+            bool edge = r < 0.67f || r > 0.93f || seg < 0.11f || seg > 0.89f;
+            float2 rivet = new float2(seg - 0.5f, r - 0.8f);
+            if (math.length(rivet * new float2(1f, 2.2f)) < 0.07f) steel = Hex("#E8EDF2");
+            Color c = edge ? Hex("#1E2328") : steel;
+            c.a = 1f;
             return c;
         }
 
@@ -1130,6 +1204,58 @@ namespace ChronoDefense.UI
                 case 102: return Hex("#D08A3A");   // Tigre Dente-de-Sabre
                 case 103: return Hex("#7A6553");   // Rinoceronte-Lanudo
                 case 104: return Hex("#9A6A4A");   // Caçador Corrompido
+                case 105: return Hex("#4E5A6B");   // Lobo Alfa (solta lobos)
+                case 106: return Hex("#5C4033");   // Mamute-Lanudo (gigante; solta rinocerontes)
+                case 107: return Hex("#5E5A57");   // Rinoceronte Couraçado (reforçado)
+                // Era 2 — Antiguidade (fichas provisórias até os modelos do Tripo): paleta da Bíblia §4.2
+                case 201: return Hex("#C9A46A");   // Lanceiro (linho e bronze)
+                case 202: return Hex("#A8692E");   // Carro de guerra (bronze)
+                case 203: return Hex("#3A2E26");   // Escorpião gigante (camuflado na areia)
+                case 204: return Hex("#D9CBA8");   // Múmia (ataduras)
+                case 205: return Hex("#B07A3A");   // Hoplita (escudo de bronze)
+                case 206: return Hex("#6B5A8A");   // Harpia
+                case 207: return Hex("#4F7A3A");   // Guerreiro gaulês (xadrez verde)
+                case 208: return Hex("#A3202F");   // Legionário (vermelho romano)
+                case 209: return Hex("#7A1A26");   // Testudo (muralha de escudos)
+                case 210: return Hex("#8C8279");   // Elefante de guerra
+                case 211: return Hex("#2B2440");   // Sombra do Vale
+                // Era 3 — Idade Média (Bíblia §4.3)
+                case 301: return Hex("#8C6E4A");   // Saqueador viking
+                case 302: return Hex("#B5562F");   // Berserker
+                case 303: return Hex("#C9A46A");   // Saqueador das dunas (camuflado)
+                case 304: return Hex("#5B5F66");   // Soldado franco (cota de malha)
+                case 305: return Hex("#B8C0C8");   // Cavaleiro (prata)
+                case 306: return Hex("#4A3222");   // Arqueiro montado
+                case 307: return Hex("#5A5048");   // Rato da peste
+                case 308: return Hex("#2F5A34");   // Arqueiro de longo alcance
+                case 309: return Hex("#4A3222");   // Aríete (carvalho)
+                case 310: return Hex("#1E1E26");   // Shinobi
+                case 311: return Hex("#6B5A44");   // Torre de cerco
+                case 312: return Hex("#22222A");   // Corvo de guerra
+                // Era 4 — Idade Moderna (Bíblia §4.4)
+                case 401: return Hex("#A4472F");   // Piqueiro
+                case 402: return Hex("#1F2F55");   // Pirata
+                case 403: return Hex("#3A3030");   // Censor (facção fictícia, camuflado)
+                case 404: return Hex("#C26A3A");   // Mosqueteiro
+                case 405: return Hex("#C9A646");   // Soldado de corda (latão)
+                case 406: return Hex("#7A4FD0");   // Homúnculo
+                case 407: return Hex("#E6D3A3");   // Ornitóptero
+                case 408: return Hex("#8E979F");   // Rastejador a vapor
+                case 409: return Hex("#5A3A28");   // Carreta de canhão
+                case 410: return Hex("#4A3528");   // Galeão
+                case 411: return Hex("#A8692E");   // Golem de bronze
+                // Era 5 — Contemporânea & Futuro (Bíblia §4.5; sem magenta)
+                case 501: return Hex("#5C6B4A");   // Fuzileiro
+                case 502: return Hex("#6E5A44");   // Granadeiro
+                case 503: return Hex("#2A2E33");   // Agente (camuflado)
+                case 504: return Hex("#8E979F");   // Drone
+                case 505: return Hex("#FFB627");   // Operário-autômato
+                case 506: return Hex("#3BFF7A");   // Mutante
+                case 507: return Hex("#22E3F2");   // Soldado cibernético
+                case 508: return Hex("#4A5B70");   // Tanque
+                case 509: return Hex("#7C8A99");   // Zepelim
+                case 510: return Hex("#F2F4F7");   // Mech
+                case 511: return Hex("#1E2228");   // Espectro de dados
                 default:
                     var h = Hash(new float2(e.Id, 7f));
                     return Color.HSVToRGB(h, 0.45f, 0.75f);
@@ -1137,6 +1263,103 @@ namespace ChronoDefense.UI
         }
 
         /// <summary>Ficha de creep: corpo + contorno violeta da Entropia + olhos magenta (Bíblia §3.7).</summary>
+        // =====================================================================================
+        // Fichas provisórias das eras 2–5 (sem modelo 3D ainda): uma SILHUETA por tipo de inimigo,
+        // para dar para ler a onda — tropa a pé, montaria/veículo, voador, espírito — antes do Tripo.
+        // =====================================================================================
+        enum CreepShape : byte { Blob, Trooper, Vehicle, Flyer, Spirit, Beast }
+
+        static CreepShape ShapeOf(EnemyDataSO e)
+        {
+            if (e.Id < 200 || (e is BossDataSO && e.Id < 10200)) return CreepShape.Blob;   // Era 1: bichos (já têm modelo 3D)
+            if ((e.Traits & EnemyTraits.Flying) != 0) return CreepShape.Flyer;
+            if ((e.Traits & (EnemyTraits.Undead | EnemyTraits.Shadow)) != 0) return CreepShape.Spirit;
+            if (e.Mass >= 100f || (e.Traits & EnemyTraits.Fortified) != 0) return CreepShape.Vehicle;
+            if (e.Speed >= 2.6f && e.Mass >= 30f) return CreepShape.Vehicle;   // carros de guerra, cavalaria
+            if (e.Mass <= 20f && e.Armor <= 0f && (e.Traits & EnemyTraits.Camo) != 0) return CreepShape.Beast;   // escorpiões, ratos
+            return CreepShape.Trooper;
+        }
+
+        static float Seg(float2 p, float2 a, float2 b)
+        {
+            float2 ab = b - a; float t = math.saturate(math.dot(p - a, ab) / math.max(1e-6f, math.dot(ab, ab)));
+            return math.distance(p, a + ab * t);
+        }
+
+        static Color ShapedCreepPixel(float2 p, Color body, bool boss, CreepShape shape, EnemyDataSO e)
+        {
+            Color dark = Color.Lerp(body, Color.black, 0.45f);
+            Color lit = Color.Lerp(body, Color.white, 0.3f);
+            bool shield = (e.Traits & EnemyTraits.Shield) != 0, armored = (e.Traits & EnemyTraits.Armored) != 0;
+            Color c = Color.clear;
+            switch (shape)
+            {
+                case CreepShape.Trooper:
+                {
+                    // cabeça, tronco, pernas e lança/arma
+                    if (math.distance(p, new float2(0.5f, 0.78f)) < 0.11f) c = armored ? Hex("#9A9AA0") : lit;          // cabeça / elmo
+                    else if (p.y > 0.36f && p.y < 0.68f && math.abs(p.x - 0.5f) < 0.14f + (0.68f - p.y) * 0.18f) c = body;  // tronco
+                    else if (p.y > 0.08f && p.y <= 0.36f && (math.abs(p.x - 0.43f) < 0.05f || math.abs(p.x - 0.57f) < 0.05f)) c = dark;
+                    if (Seg(p, new float2(0.74f, 0.1f), new float2(0.74f, 0.95f)) < 0.025f) c = Hex("#6B4A2A");          // haste
+                    if (Seg(p, new float2(0.74f, 0.88f), new float2(0.74f, 0.97f)) < 0.04f) c = Hex("#C9C9CF");          // ponta
+                    if (shield && math.distance(p, new float2(0.32f, 0.5f)) < 0.17f) c = math.distance(p, new float2(0.32f, 0.5f)) > 0.14f ? dark : Hex("#B07A3A");
+                    break;
+                }
+                case CreepShape.Vehicle:
+                {
+                    // caixa/carroça com duas rodas (carro de guerra, aríete, tanque…)
+                    if (p.y > 0.3f && p.y < 0.66f && p.x > 0.1f && p.x < 0.9f) c = (p.y > 0.6f || p.x < 0.14f || p.x > 0.86f) ? dark : body;
+                    if (p.y >= 0.66f && p.y < 0.8f && p.x > 0.3f && p.x < 0.7f) c = lit;                                  // cabine / condutor
+                    for (int w = 0; w < 2; w++)
+                    {
+                        float d = math.distance(p, new float2(w == 0 ? 0.27f : 0.73f, 0.24f));
+                        if (d < 0.15f) c = d > 0.11f ? Hex("#2A211A") : d < 0.04f ? Hex("#8A6A40") : Hex("#4A3A2A");
+                    }
+                    if (armored && p.y > 0.5f && p.y < 0.56f && p.x > 0.14f && p.x < 0.86f) c = Hex("#9A9AA0");       // placas
+                    break;
+                }
+                case CreepShape.Flyer:
+                {
+                    // corpo oval e duas asas abertas
+                    float2 q = (p - new float2(0.5f, 0.55f)) / new float2(0.13f, 0.2f);
+                    if (math.dot(q, q) < 1f) c = body;
+                    for (int w = -1; w <= 1; w += 2)
+                    {
+                        float2 tip = new float2(0.5f + w * 0.44f, 0.78f);
+                        if (Seg(p, new float2(0.5f, 0.6f), tip) < 0.07f - 0.05f * math.saturate(math.abs(p.x - 0.5f) / 0.44f)) c = dark;
+                        if (Seg(p, new float2(0.5f, 0.5f), new float2(0.5f + w * 0.36f, 0.62f)) < 0.05f) c = dark;
+                    }
+                    if (math.distance(p, new float2(0.5f, 0.8f)) < 0.07f) c = lit;
+                    break;
+                }
+                case CreepShape.Spirit:
+                {
+                    // fantasma: cabeça redonda, corpo que se desfaz em fiapos embaixo
+                    float half = 0.24f - 0.06f * math.saturate((0.5f - p.y) / 0.4f);
+                    bool tail = p.y > 0.12f + 0.06f * math.abs(math.sin(p.x * 31f)) && p.y < 0.62f && math.abs(p.x - 0.5f) < half;
+                    if (math.distance(p, new float2(0.5f, 0.62f)) < 0.24f || tail)
+                        c = Color.Lerp(body, Color.clear, math.saturate((0.45f - p.y) * 1.6f));
+                    break;
+                }
+                case CreepShape.Beast:
+                {
+                    // bicho baixo: corpo oval largo, patas e cauda em arco
+                    float2 q = (p - new float2(0.5f, 0.38f)) / new float2(0.3f, 0.15f);
+                    if (math.dot(q, q) < 1f) c = body;
+                    for (int k = 0; k < 4; k++) if (Seg(p, new float2(0.28f + k * 0.15f, 0.3f), new float2(0.22f + k * 0.17f, 0.12f)) < 0.025f) c = dark;
+                    if (Seg(p, new float2(0.78f, 0.42f), new float2(0.84f, 0.72f)) < 0.035f || math.distance(p, new float2(0.76f, 0.74f)) < 0.06f) c = dark;
+                    break;
+                }
+            }
+            if (c.a <= 0f) return Color.clear;
+            // olhos magenta da corrupção
+            if ((shape == CreepShape.Trooper && math.distance(p, new float2(0.47f, 0.79f)) < 0.025f) ||
+                (shape == CreepShape.Spirit && (math.distance(p, new float2(0.43f, 0.64f)) < 0.04f || math.distance(p, new float2(0.57f, 0.64f)) < 0.04f)))
+                c = Magenta;
+            if (boss && p.y > 0.55f) c = Color.Lerp(c, Magenta, 0.25f);
+            return c;
+        }
+
         static Color CreepPixel(float2 p, Color body, bool boss)
         {
             float d = math.distance(p, new float2(0.5f, 0.45f));

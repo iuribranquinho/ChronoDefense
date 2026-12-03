@@ -37,6 +37,9 @@ namespace ChronoDefense.Data
         public SkillDataSO Skill;
         public AssetReferenceGameObject ViewPrefab;   // SkinnedMesh + Animator
         public AssetReferenceSprite Portrait;
+        [Tooltip("Projétil 3D do ataque (ex.: a lança de verdade do Krog). Preenchido por Tools ▸ Chrono ▸ Importar modelos 3D a partir do adereço da mão direita; vazio = desenho 2D.")]
+        public Mesh ProjectileMesh;
+        public Material ProjectileMaterial;
         public SensitivityFlags Sensitivity;          // Bíblia §8 (revisão obrigatória)
     }
 }

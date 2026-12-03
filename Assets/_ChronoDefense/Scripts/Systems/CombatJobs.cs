@@ -47,26 +47,38 @@ namespace ChronoDefense.Systems
             if (c.CcWindowTimer > 0f) c.CcWindowTimer -= dt;
             if (c.CcImmuneTimer > 0f) c.CcImmuneTimer -= dt;
 
-            bool flying = (c.Traits & (uint)EnemyTraits.Flying) != 0;
 
-            // Empurrão: recua ao longo do caminho (GDD §5.3)
+            // Empurrão: recua ao longo do caminho (GDD §5.3). Em passos de 0,5 m contra o flow field, para seguir as
+            // curvas: um empurrão longo (8 m da falange do Alexandros) não pode sair da pista e ser descartado.
             if (c.PendingKnockback > 0f)
             {
-                float2 back = c.BasePos - c.Dir * c.PendingKnockback;
-                if (flying || Flow.IsWalkable(back)) c.BasePos = back;
+                {
+                    float left = math.min(c.PendingKnockback, 16f);
+                    for (int k = 0; k < 32 && left > 1e-3f; k++)
+                    {
+                        float step = math.min(0.5f, left);
+                        float2 back = c.BasePos - Flow.SampleDirection(c.BasePos) * step;
+                        if (!Flow.IsWalkable(back)) break;
+                        c.BasePos = back;
+                        left -= step;
+                    }
+                }
                 c.PendingKnockback = 0f;
             }
 
             // Movimento (segurado por um soldado = parado, lutando)
             if (c.StunTimer <= 0f && c.Blocked == 0)
             {
-                float2 dir = flying ? math.normalizesafe(CorePos - c.BasePos) : Flow.SampleDirection(c.BasePos);
+                // Voadores também seguem a pista (como os balões do BTD6): em linha reta, num mapa com entrada e saída do
+                // mesmo lado (Pedras Erguidas), voavam por fora da tela, onde nenhuma torre alcança. Só não são segurados
+                // pelos soldados do Guardião.
+                float2 dir = Flow.SampleDirection(c.BasePos);
                 c.BasePos += dir * c.Speed * (1f - c.SlowPct) * dt;
                 c.Dir = math.normalizesafe(math.lerp(c.Dir, dir, 0.25f), dir);
             }
             float2 perp = new float2(-c.Dir.y, c.Dir.x);
             c.Pos = c.BasePos + perp * c.LaneOffset;
-            c.Progress = flying ? math.distance(c.BasePos, CorePos) : Flow.SampleIntegration(c.BasePos);
+            c.Progress = Flow.SampleIntegration(c.BasePos);
 
             if (math.distance(c.BasePos, CorePos) <= LeakRadius)
                 c.Flags = (byte)((c.Flags & ~CreepFlags.Alive) | CreepFlags.Leaked);
@@ -149,6 +161,9 @@ namespace ChronoDefense.Systems
         public StructPool<ProjectileState> Projectiles;
         [ReadOnly] public NativeArray<int> CellStart, CellCount, Entities;
         public NativeArray<int> Scratch;
+        /// <summary>Impactos para o visual (x, y = ponto, z = raio, w = arquétipo). ImpactCount[0] = quantos.</summary>
+        public NativeArray<float4> Impacts;
+        public NativeArray<int> ImpactCount;
         public float2 Origin;
         public float Dt;
         public uint Seed;
@@ -189,6 +204,7 @@ namespace ChronoDefense.Systems
                 if (t.DisabledTimer > 0f) { t.DisabledTimer -= Dt; Towers[i] = t; continue; }
                 float speedMul = 1f;
                 if (t.AttackSpeedTimer > 0f) { t.AttackSpeedTimer -= Dt; speedMul += t.AttackSpeedBonus; }
+                if (t.CritTimer > 0f) t.CritTimer -= Dt;
                 t.Cooldown -= Dt * speedMul;
 
                 if (t.Cooldown <= 0f && t.Target >= 0)
@@ -197,7 +213,7 @@ namespace ChronoDefense.Systems
                     if ((target.Flags & CreepFlags.Alive) != 0)
                     {
                         HitPayload p = t.Payload;
-                        p.Crit = (byte)(rng.NextFloat() < t.CritChance ? 1 : 0);
+                        p.Crit = (byte)(t.CritTimer > 0f || rng.NextFloat() < t.CritChance ? 1 : 0);
                         if (t.ProjectileSpeed <= 0f)
                         {
                             Impact(ref grid, t.Target, target.Serial, target.Pos, p);
@@ -240,6 +256,16 @@ namespace ChronoDefense.Systems
                 if (dist <= step)
                 {
                     Impact(ref grid, p.Target, p.TargetSerial, p.TargetPos, p.Payload);
+                    // dano em área (pedra da Catapulta) e orbe do Xamã ganham impacto visível no chão
+                    if (p.Visual < 4 && (p.Payload.Splash > 0f || p.Visual == 2))
+                    {
+                        int n = ImpactCount[0];
+                        if (n < Impacts.Length)
+                        {
+                            Impacts[n] = new float4(p.TargetPos, p.Payload.Splash, p.Visual);
+                            ImpactCount[0] = n + 1;
+                        }
+                    }
                     Projectiles.Return(i);
                 }
                 else

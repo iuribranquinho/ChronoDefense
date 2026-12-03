@@ -13,14 +13,19 @@ MonoBehaviour:
   m_Name: WAV_008_06
   m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.WaveDataSO
   Groups:
-  - Enemy: {fileID: 11400000, guid: e5ecac8257c29f148be342be5dde5f3a, type: 2}
-    Count: 5
+  - Enemy: {fileID: 11400000, guid: 99f4166f3426a924885f80124965f0b4, type: 2}
+    Count: 1
     StartDelay: 0
     Interval: 1.4
     SpawnPointIndex: 0
-  - Enemy: {fileID: 11400000, guid: a2753d3d7473bed4280a6fe0c3fd7a45, type: 2}
-    Count: 18
+  - Enemy: {fileID: 11400000, guid: e5ecac8257c29f148be342be5dde5f3a, type: 2}
+    Count: 3
     StartDelay: 3
+    Interval: 1.4
+    SpawnPointIndex: 0
+  - Enemy: {fileID: 11400000, guid: a2753d3d7473bed4280a6fe0c3fd7a45, type: 2}
+    Count: 15
+    StartDelay: 6
     Interval: 0.8
     SpawnPointIndex: 0
   BonusGoldOverride: -1

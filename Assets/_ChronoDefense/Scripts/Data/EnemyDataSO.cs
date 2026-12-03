@@ -22,6 +22,15 @@ namespace ChronoDefense.Data
         [Header("Instancing VAT (§3.5)")]
         public Mesh VatMesh;
         public Material VatMaterial;
+        [Tooltip("Caminhada do Mixamo gravada em quadros (Tools ▸ Chrono ▸ Importar modelos 3D). Vazio = modelo parado com passo procedural.")]
+        public Mesh[] WalkFrames;
+        [Tooltip("Duração de um ciclo da caminhada original, em segundos")]
+        public float WalkCycle = 1f;
+
+        [Header("Camadas (estilo BTD6)")]
+        [Tooltip("Ao morrer, solta estes inimigos no mesmo ponto do caminho (ex.: Mamute-Lanudo → 2 Rinocerontes)")]
+        public EnemyDataSO Child;
+        [Min(0)] public int ChildCount;
 
         [Tooltip("-1 → ceil(BaseHp / 20)")]
         public int GoldOverride = -1;

@@ -9,6 +9,10 @@ namespace ChronoDefense.Systems
         SkillCast, WaveStarted, BossSpawned, BossPhase, BossDefeated, HeroRescued, MapChanged,
         // Extensões do MVP:
         WaveCleared, HeroSummoned, PedestalTelegraph, Victory, Defeat,
+        // Estilo BTD6:
+        HeroLevelUp,   // A = herói (loadout), B = novo nível
+        PowerUsed,     // A = PowerId, Value = efeito (dano, ouro, vidas…)
+        ProjectileImpact,   // A = arquétipo do campeão, Value = raio do dano em área (0 = alvo único)
     }
 
     public struct GameEvent

@@ -14,33 +14,33 @@ MonoBehaviour:
   m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.CampaignSO
   Eras:
   - {fileID: 11400000, guid: ceb3f29477258f44d8cacc43be0dd341, type: 2}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
+  - {fileID: 11400000, guid: b2965e94ba12a294888ed451bc275f4d, type: 2}
+  - {fileID: 11400000, guid: 638442d00c305094ea91c1bdb0eae5ea, type: 2}
+  - {fileID: 11400000, guid: 95e824a7d2ac1dc41a172491af4d7716, type: 2}
+  - {fileID: 11400000, guid: f024578fe6de60f4e80a2d07afee4f56, type: 2}
   Heroes:
   - {fileID: 11400000, guid: 4eaf95a5d31cbd7469115e2b4b02a90d, type: 2}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
-  - {fileID: 0}
+  - {fileID: 11400000, guid: 23ec22e627f60fa40b93de567176aa63, type: 2}
+  - {fileID: 11400000, guid: 4dd8fdb0af67fde4c9c1dc19b658cc22, type: 2}
+  - {fileID: 11400000, guid: b7e6b0747caf7de4188928b1010334fa, type: 2}
+  - {fileID: 11400000, guid: 9d772c53cc06384458793a2d4e6aa774, type: 2}
+  - {fileID: 11400000, guid: 72a4ce0be4bfb574a9339fe0f590a9a2, type: 2}
+  - {fileID: 11400000, guid: a5c952c39bec55f4c8a11c7df6c5c69c, type: 2}
+  - {fileID: 11400000, guid: d34bfdfa30b7c9141abb51239175f0e7, type: 2}
+  - {fileID: 11400000, guid: 4f7d7f9c360a87c47bae4ec627851ff7, type: 2}
+  - {fileID: 11400000, guid: cf8902188e5cbf143a5ad8342d277a03, type: 2}
+  - {fileID: 11400000, guid: 46cf59d932ef26c4883f0ad87f21a020, type: 2}
+  - {fileID: 11400000, guid: c9bcd4910aff90d4880756277771ddb7, type: 2}
+  - {fileID: 11400000, guid: c1faf4a02feae97449b7d25a4e091c70, type: 2}
+  - {fileID: 11400000, guid: 5782537a5993c22468d909c7ba338837, type: 2}
+  - {fileID: 11400000, guid: c2abafe30c5cd4a47807c226c931443d, type: 2}
+  - {fileID: 11400000, guid: 7767a02e1db290c4b84f4b8c630e2528, type: 2}
+  - {fileID: 11400000, guid: e2398fd00a1eb634e98b107a18c7482f, type: 2}
+  - {fileID: 11400000, guid: dafb544ddf9298e43aca179c86bb122d, type: 2}
+  - {fileID: 11400000, guid: 297e7567d1851f541914ac0252620411, type: 2}
+  - {fileID: 11400000, guid: 9d12fed1ee0f8304494d37c9f609569f, type: 2}
+  - {fileID: 11400000, guid: 11de7acce411cd647801a68115f22bbf, type: 2}
+  - {fileID: 11400000, guid: 8772b789d8f94d94b967f944c7d5e8de, type: 2}
   Towers:
   - {fileID: 11400000, guid: 1e88ce43ae74dcf408d6c0a6bfbb5114, type: 2}
   - {fileID: 11400000, guid: 25ce7febf7200ed498fdf56a2d1067b7, type: 2}

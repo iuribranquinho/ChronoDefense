@@ -81,3 +81,10 @@ Tools/tripo/relatorio_tripo.json
 
 # Modelos brutos dos heróis (fonte pesada; os modelos usados no jogo ficam em Assets/_ChronoDefense/Art)
 /Herois_Poses_Separadas/
+
+# Originais dos modelos 3D com texturas 2048 (backup da redução para 1024, 27/11)
+/Backup_Modelos_2048/
+
+# Temporários locais (bridge do Claude, capturas do Profiler)
+/.utmp/
+/ProfilerCaptures/

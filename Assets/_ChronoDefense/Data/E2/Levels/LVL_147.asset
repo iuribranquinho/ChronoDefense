@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3818a9ebbf42c8b4aa4cff7f902786f6, type: 3}
+  m_Name: LVL_147
+  m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.LevelDataSO
+  GlobalIndex: 147
+  Era: {fileID: 11400000, guid: b2965e94ba12a294888ed451bc275f4d, type: 2}
+  Layout: {fileID: 11400000, guid: a25428618c9e16848b9d0bb2065020b3, type: 2}
+  Waves:
+  - {fileID: 11400000, guid: 632e6701e028dd64bba02ad3820b749a, type: 2}
+  - {fileID: 11400000, guid: 678944bd4334448429eb37bf8963a8dc, type: 2}
+  - {fileID: 11400000, guid: ccda7a4c5f649e14aa0e166c356bbea1, type: 2}
+  - {fileID: 11400000, guid: 3de490550b7a44448bd3270d3bffa641, type: 2}
+  - {fileID: 11400000, guid: 4100c4861a6586e44bb9cc42c3478ddd, type: 2}
+  - {fileID: 11400000, guid: f86e1f7998d2c2049be628cc000f7edd, type: 2}
+  - {fileID: 11400000, guid: cf3ea827b2d17784ab3b77c1dae1c199, type: 2}
+  - {fileID: 11400000, guid: 24177d35298332243a95aba2e8571d24, type: 2}
+  - {fileID: 11400000, guid: 52c48857710c55d4797923b955ab076a, type: 2}
+  - {fileID: 11400000, guid: 4898654380271f14489018c968230217, type: 2}
+  - {fileID: 11400000, guid: bf0e68d0cb83144448127160aab69888, type: 2}
+  - {fileID: 11400000, guid: 2f92121fab44d16499187a724af07984, type: 2}
+  - {fileID: 11400000, guid: 0914e82ab46d82547bcdba7bf4ddcdf6, type: 2}
+  - {fileID: 11400000, guid: 375c940bd36a3b7438fc893533d40d3d, type: 2}
+  - {fileID: 11400000, guid: df05a41ef5d638644bbba5e2d376b402, type: 2}
+  - {fileID: 11400000, guid: 0876ee3a67bafb847a65395f39669134, type: 2}
+  Boss: {fileID: 0}
+  StartGoldOverride: -1
+  Lives: 20
+  Biome: 6
+  UnlocksHero: {fileID: 0}
+  Rewards:
+    AccountGold: 0
+    AccountXp: 0
+    UnlocksTower: {fileID: 0}
+    HeroFragments: 0
+    CosmeticId: 0

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: LAY_E1_A_ValeGelado
   m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.LevelLayoutSO
   Id: 111
-  DisplayName: Vau do Rio
+  DisplayName: Vale do Rio
   PathPolyline:
   - {x: -36, y: 0, z: 12}
   - {x: 18, y: 0, z: 12}

@@ -1,0 +1,37 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0fcb6d438dc21ad49913b494bc11dde6, type: 3}
+  m_Name: SKL_20_PeacefulResistance
+  m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.SkillDataSO
+  Id: 20
+  Cooldown: 24
+  CastTime: 0.3
+  Targeting: 0
+  Radius: 4.5
+  Length: 0
+  Duration: 0
+  Effects:
+  - Type: 6
+    DamageType: 0
+    Magnitude: 0
+    Duration: 5
+    TickInterval: 0
+    BossMultiplier: 0
+    RequiresTraits: 0
+    MaxTargets: 0
+    WholeMap: 0
+  Vfx:
+    m_AssetGUID: 
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0

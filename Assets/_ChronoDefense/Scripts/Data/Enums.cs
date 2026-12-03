@@ -39,6 +39,7 @@ namespace ChronoDefense.Data
         Undead      = 1u << 9,   // morre na hora para Yeshua
         Shadow      = 1u << 10,  // morre na hora para Yeshua
         Boss        = 1u << 11,  // regras de chefe (GDD §5.3)
+        Fortified   = 1u << 12,  // reforçado (BTD6): vida dobrada e anel de placas de ferro no chão
     }
 
     /// <summary>GDD §10.3.</summary>
@@ -79,6 +80,8 @@ namespace ChronoDefense.Data
         Polymorph = 17,   // Alquimista C T5
         Summon = 18,      // tanque do Leonardo, prensa do Gutenberg
         CrowdBonus = 19,  // Krog: +Magnitude de dano por inimigo extra na zona (teto +150%, GDD §6.2)
+        MassDamage = 20,  // Newton: Magnitude × (massa ÷ 30), entre 0,3× e 5×
+        HpDrain = 21,     // Marx: tira Magnitude da vida ATUAL (chefes: BossMultiplier), dano verdadeiro
     }
 
     /// <summary>GDD §10.5 — ações de fase de chefe.</summary>
@@ -90,6 +93,8 @@ namespace ChronoDefense.Data
         MapChange = 3,
         StunTowers = 4,   // Rinoceronte, Dario III, Trabuco (Bíblia §6.2)
         Regen = 5,        // Urso-das-Cavernas, Hidra
+        Dash = 6,         // Clã Shinobi: a cada Interval s salta Value m à frente na pista (Era 3)
+        SummonHere = 7,   // Drakkar: desembarca SummonType no ponto em que o chefe está (meio da rota)
     }
 
     /// <summary>Atributo alvo de um <see cref="StatModifier"/> (GDD §10.4).</summary>

@@ -1,0 +1,89 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2b73fce26dd26f34999ab0a43ecf08ad, type: 3}
+  m_Name: BOS_060_LocustCloud
+  m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.BossDataSO
+  Id: 10060
+  BaseHp: 1949.9999
+  Armor: 0
+  MagicResist: 0
+  Speed: 0.8
+  Traits: 2052
+  LeakWeight: 999
+  Mass: 200
+  VatMesh: {fileID: 0}
+  VatMaterial: {fileID: 0}
+  WalkFrames: []
+  WalkCycle: 1
+  Child: {fileID: 0}
+  ChildCount: 0
+  GoldOverride: 150
+  DisplayName:
+    m_TableReference:
+      m_TableCollectionName: 
+    m_TableEntryReference:
+      m_KeyId: 0
+      m_Key: 
+    m_FallbackState: 0
+    m_WaitForCompletion: 0
+    m_LocalVariables: []
+  Title: Nuvem de Gafanhotos da Seca
+  HpBase: 1949.9999
+  Phases:
+  - HpThreshold: 0.75
+    Action: 0
+    Interval: 0
+    Value: 0
+    SummonType: {fileID: 11400000, guid: 569832a2d7217d94a91a33146028945a, type: 2}
+    SummonCount: 12
+  - HpThreshold: 0.5
+    Action: 0
+    Interval: 0
+    Value: 0
+    SummonType: {fileID: 11400000, guid: 569832a2d7217d94a91a33146028945a, type: 2}
+    SummonCount: 12
+  - HpThreshold: 0.25
+    Action: 0
+    Interval: 0
+    Value: 0
+    SummonType: {fileID: 11400000, guid: 569832a2d7217d94a91a33146028945a, type: 2}
+    SummonCount: 12
+  ViewPrefab:
+    m_AssetGUID: 
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  LairPrefab:
+    m_AssetGUID: 
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  Portrait:
+    m_AssetGUID: 
+    m_SubObjectName: 
+    m_SubObjectType: 
+    m_SubObjectGUID: 
+    m_EditorAssetChanged: 0
+  LairSignText:
+    m_TableReference:
+      m_TableCollectionName: 
+    m_TableEntryReference:
+      m_KeyId: 0
+      m_Key: 
+    m_FallbackState: 0
+    m_WaitForCompletion: 0
+    m_LocalVariables: []
+  references:
+    version: 2
+    RefIds: []

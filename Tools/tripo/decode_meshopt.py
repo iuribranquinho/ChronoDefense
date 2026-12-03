@@ -276,7 +276,8 @@ def main(src, dst):
     attr_acc = set()
     for m in j["meshes"]:
         for prim in m["primitives"]:
-            attr_acc.update(prim["attributes"].values())
+            # JOINTS_n fica inteiro: o glTF não aceita índice de osso em float
+            attr_acc.update(x for k, x in prim["attributes"].items() if not k.startswith("JOINTS_"))
             for t in prim.get("targets", []):
                 attr_acc.update(t.values())
     new_views = [dict(v) for v in views]

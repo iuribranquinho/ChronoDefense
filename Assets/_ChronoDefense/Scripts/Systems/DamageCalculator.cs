@@ -107,6 +107,7 @@ namespace ChronoDefense.Systems
             if (p.DotDps > 0f) ApplyDot(ref c, p.DotDps, p.DotDuration, p.DotType);
             if (p.Knockback > 0f) c.PendingKnockback += c.IsBoss != 0 ? p.Knockback * p.KnockbackBossMul : p.Knockback;
             if (p.StunDuration > 0f) ApplyStun(ref c, p.StunDuration);
+            if (p.SlowPct > 0f) ApplySlow(ref c, c.IsBoss != 0 ? p.SlowPct * p.SlowBossMul : p.SlowPct, p.SlowDuration);
             return dmg;
         }
     }

@@ -19,7 +19,7 @@ MonoBehaviour:
     Interval: 1.4
     SpawnPointIndex: 0
   - Enemy: {fileID: 11400000, guid: a2753d3d7473bed4280a6fe0c3fd7a45, type: 2}
-    Count: 13
+    Count: 12
     StartDelay: 3
     Interval: 0.8
     SpawnPointIndex: 0

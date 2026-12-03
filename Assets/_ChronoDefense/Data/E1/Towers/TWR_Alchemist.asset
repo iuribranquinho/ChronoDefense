@@ -38,27 +38,54 @@ MonoBehaviour:
       m_LocalVariables: []
     Tiers:
     - CostMultiplier: 0.6
-      Modifiers: []
+      Modifiers:
+      - Stat: 0
+        Op: 0
+        Value: 10
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 1
-      Modifiers: []
+      Modifiers:
+      - Stat: 0
+        Op: 0
+        Value: 15
+      - Stat: 2
+        Op: 0
+        Value: 0.5
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 2
-      Modifiers: []
+      Modifiers:
+      - Stat: 0
+        Op: 0
+        Value: 30
+      - Stat: 3
+        Op: 0
+        Value: 0.8
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 5
-      Modifiers: []
+      Modifiers:
+      - Stat: 0
+        Op: 1
+        Value: 1.7
+      - Stat: 3
+        Op: 0
+        Value: 0.4
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 15
-      Modifiers: []
+      Modifiers:
+      - Stat: 0
+        Op: 0
+        Value: 120
+      - Stat: 3
+        Op: 0
+        Value: 1
       OnHitEffects: []
       GrantsCamoDetection: 0
       SocketAccessory: 
@@ -74,27 +101,102 @@ MonoBehaviour:
     Tiers:
     - CostMultiplier: 0.6
       Modifiers: []
-      OnHitEffects: []
+      OnHitEffects:
+      - Type: 7
+        DamageType: 2
+        Magnitude: 0.15
+        Duration: 0
+        TickInterval: 0
+        BossMultiplier: 1
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 1
-      Modifiers: []
-      OnHitEffects: []
+      Modifiers:
+      - Stat: 0
+        Op: 0
+        Value: 5
+      OnHitEffects:
+      - Type: 7
+        DamageType: 2
+        Magnitude: 0.25
+        Duration: 0
+        TickInterval: 0
+        BossMultiplier: 1
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 2
       Modifiers: []
-      OnHitEffects: []
+      OnHitEffects:
+      - Type: 7
+        DamageType: 2
+        Magnitude: 0.35
+        Duration: 0
+        TickInterval: 0
+        BossMultiplier: 1
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
+      - Type: 1
+        DamageType: 2
+        Magnitude: 10
+        Duration: 3
+        TickInterval: 0.5
+        BossMultiplier: 1
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 5
       Modifiers: []
-      OnHitEffects: []
+      OnHitEffects:
+      - Type: 7
+        DamageType: 2
+        Magnitude: 0.45
+        Duration: 0
+        TickInterval: 0
+        BossMultiplier: 1
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
+      - Type: 1
+        DamageType: 2
+        Magnitude: 25
+        Duration: 3
+        TickInterval: 0.5
+        BossMultiplier: 1
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 15
       Modifiers: []
-      OnHitEffects: []
+      OnHitEffects:
+      - Type: 7
+        DamageType: 2
+        Magnitude: 0.6
+        Duration: 0
+        TickInterval: 0
+        BossMultiplier: 1
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
+      - Type: 1
+        DamageType: 2
+        Magnitude: 60
+        Duration: 3
+        TickInterval: 0.5
+        BossMultiplier: 1
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
       GrantsCamoDetection: 0
       SocketAccessory: 
   - Name:
@@ -109,27 +211,90 @@ MonoBehaviour:
     Tiers:
     - CostMultiplier: 0.6
       Modifiers: []
-      OnHitEffects: []
+      OnHitEffects:
+      - Type: 2
+        DamageType: 0
+        Magnitude: 0.2
+        Duration: 1.5
+        TickInterval: 0
+        BossMultiplier: 0.5
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 1
       Modifiers: []
-      OnHitEffects: []
+      OnHitEffects:
+      - Type: 2
+        DamageType: 0
+        Magnitude: 0.3
+        Duration: 2
+        TickInterval: 0
+        BossMultiplier: 0.5
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 2
       Modifiers: []
-      OnHitEffects: []
-      GrantsCamoDetection: 0
+      OnHitEffects:
+      - Type: 2
+        DamageType: 0
+        Magnitude: 0.4
+        Duration: 2
+        TickInterval: 0
+        BossMultiplier: 0.5
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
+      GrantsCamoDetection: 1
       SocketAccessory: 
     - CostMultiplier: 5
       Modifiers: []
-      OnHitEffects: []
+      OnHitEffects:
+      - Type: 2
+        DamageType: 0
+        Magnitude: 0.5
+        Duration: 2
+        TickInterval: 0
+        BossMultiplier: 0.5
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
+      - Type: 3
+        DamageType: 0
+        Magnitude: 0
+        Duration: 0.2
+        TickInterval: 0
+        BossMultiplier: 0.5
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
       GrantsCamoDetection: 0
       SocketAccessory: 
     - CostMultiplier: 15
       Modifiers: []
-      OnHitEffects: []
+      OnHitEffects:
+      - Type: 2
+        DamageType: 0
+        Magnitude: 0.6
+        Duration: 2.5
+        TickInterval: 0
+        BossMultiplier: 0.5
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
+      - Type: 3
+        DamageType: 0
+        Magnitude: 0
+        Duration: 1
+        TickInterval: 0
+        BossMultiplier: 0.5
+        RequiresTraits: 0
+        MaxTargets: 0
+        WholeMap: 0
       GrantsCamoDetection: 0
       SocketAccessory: 
   references:

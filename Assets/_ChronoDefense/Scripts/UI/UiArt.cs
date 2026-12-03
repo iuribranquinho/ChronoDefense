@@ -60,6 +60,14 @@ namespace ChronoDefense.UI
         public static readonly Rect MenuQuit = Rect.MinMaxRect(1410f, 805f, 1635f, 892f);
         public static readonly Rect MenuGear = Rect.MinMaxRect(1578f, 26f, 1654f, 100f);
 
+        // ---- Menu principal / hub (estilo da arte do Gemini, 27/11; fundo da vila gerado em 28/11, 1376×768). Fundo sem personagens nem interface:
+        // Resources/Sprites/UI/Hub/MENU_Hub_Bg. Retângulos normalizados na arte (x0, y0, x1, y1 com y de CIMA para baixo).
+        public static Texture2D HubBackground => Get("Hub/MENU_Hub_Bg");
+        /// <summary>Onde o herói 3D fica de pé (praça central).</summary>
+        public static readonly Rect HubHeroRect = Rect.MinMaxRect(0.45f, 0.08f, 0.75f, 0.8f);   // mais à frente, pés entre o JOGAR e Conquistas
+        /// <summary>Baú pintado no cenário (toque abre a recompensa diária; o balão aparece acima).</summary>
+        public static readonly Rect HubChestRect = Rect.MinMaxRect(0.198f, 0.6f, 0.31f, 0.785f);
+
         // ---- Mapa da saga (04_Interface_Mapa_Saga)
         public static Texture2D SagaMap(int era) => Get($"Saga/SAGA_E{era}_Map");
         public static Texture2D SagaStone(int level) => Get($"Saga/SAGA_Stone_{level:00}");

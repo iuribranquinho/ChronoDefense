@@ -10,6 +10,8 @@ namespace ChronoDefense.Data
     public sealed class BossDataSO : EnemyDataSO
     {
         public LocalizedString DisplayName;          // barra do chefe (Bíblia §3.9)
+        [Tooltip("Nome na barra do chefe enquanto a localização não está pronta (ex.: \"Urso-das-Cavernas\")")]
+        public string Title;
         [Tooltip("B_chefe (§8.4) — HP final = B × K_era × K_in × Saw(10)")]
         public float HpBase;
         public BossPhase[] Phases;

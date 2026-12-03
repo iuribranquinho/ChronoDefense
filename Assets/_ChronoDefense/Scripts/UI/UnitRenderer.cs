@@ -3,6 +3,7 @@
 // Movimento procedural (26/11; os modelos não têm esqueleto): passo saltitante, balanço lateral e "amasse" a
 // cada pisada. O relógio é o da simulação: congela na pausa e acelera junto com o jogo.
 using System;
+using ChronoDefense.Data;
 using ChronoDefense.Systems;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -25,8 +26,12 @@ namespace ChronoDefense.UI
         static readonly Quaternion FacingCamera = Quaternion.Euler(0f, 180f, 0f);
 
         readonly ArtLibrary _art;
+        readonly Bounds _bounds;
         readonly NativeArray<Matrix4x4>[] _creepMatrices;
         readonly int[] _creepCounts;
+        // Caminhada do Mixamo em quadros: um buffer por (tipo, quadro); cada quadro é 1 draw call instanciado.
+        readonly NativeArray<Matrix4x4>[][] _frameMatrices;
+        readonly int[][] _frameCounts;
         readonly NativeArray<Matrix4x4>[] _projMatrices;
         // Soldados do Guardião: corpo + barra de vida (fundo e preenchimento), 3 draw calls no total.
         NativeArray<Matrix4x4> _soldierMatrices, _barBackMatrices, _barFillMatrices;
@@ -34,10 +39,17 @@ namespace ChronoDefense.UI
         const float SoldierHeight = 2.6f, SoldierWidth = 1.75f;   // m de jogo (menor que um campeão)
         // Habilidade de fogo: chão em brasa por zona + chamas espalhadas + chamas sobre quem está queimando.
         const int FlamesPerZone = 16;
-        NativeArray<Matrix4x4> _fireGroundMatrices, _flameMatrices;
-        RenderParams _fireGroundParams, _flameParams;
+        NativeArray<Matrix4x4> _fireGroundMatrices, _flameMatrices, _ringMatrices;
+        RenderParams _fireGroundParams, _flameParams, _ringParams;
         readonly int[] _projCounts;
         RenderParams[] _creepParams, _projParams;
+        // Projétil 3D de herói (lança do Krog): um buffer por posição no loadout
+        const int MaxHeroSlots = 4;
+        readonly NativeArray<Matrix4x4>[] _heroProjMatrices = new NativeArray<Matrix4x4>[MaxHeroSlots];
+        readonly int[] _heroProjCounts = new int[MaxHeroSlots];
+        // Projétil 3D de campeão (lança do Caçador): um buffer por arquétipo
+        readonly NativeArray<Matrix4x4>[] _towerProjMatrices = new NativeArray<Matrix4x4>[4];
+        readonly int[] _towerProjCounts = new int[4];
 
         public UnitRenderer(ArtLibrary art, int creepCapacity, int projectileCapacity)
         {
@@ -47,10 +59,22 @@ namespace ChronoDefense.UI
             _creepCounts = new int[types];
             _creepParams = new RenderParams[types];
             var bounds = new Bounds(Vector3.zero, new Vector3(256f, 32f, 256f));
+            _bounds = bounds;
             for (int t = 0; t < types; t++)
             {
                 _creepMatrices[t] = new NativeArray<Matrix4x4>(creepCapacity, Allocator.Persistent);
                 _creepParams[t] = new RenderParams(art.CreepMaterials[t]) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+            }
+            _frameMatrices = new NativeArray<Matrix4x4>[types][];
+            _frameCounts = new int[types][];
+            for (int t = 0; t < types; t++)
+            {
+                Mesh[] frames = art.CreepFrames != null ? art.CreepFrames[t] : null;
+                if (frames == null) continue;
+                _frameMatrices[t] = new NativeArray<Matrix4x4>[frames.Length];
+                _frameCounts[t] = new int[frames.Length];
+                for (int f = 0; f < frames.Length; f++)
+                    _frameMatrices[t][f] = new NativeArray<Matrix4x4>(creepCapacity, Allocator.Persistent);
             }
             int soldiers = CombatSimulation.MaxUnits * CombatSimulation.SoldiersPerGuard;
             _soldierMatrices = new NativeArray<Matrix4x4>(soldiers, Allocator.Persistent);
@@ -63,6 +87,10 @@ namespace ChronoDefense.UI
             _flameMatrices = new NativeArray<Matrix4x4>(CombatSimulation.MaxZones * FlamesPerZone + creepCapacity, Allocator.Persistent);
             _fireGroundParams = new RenderParams(art.FireGroundMaterial) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
             _flameParams = new RenderParams(art.FlameMaterial) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+            _ringMatrices = new NativeArray<Matrix4x4>(creepCapacity, Allocator.Persistent);
+            _ringParams = new RenderParams(art.FortifiedMaterial) { worldBounds = bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+            for (int h = 0; h < MaxHeroSlots; h++) _heroProjMatrices[h] = new NativeArray<Matrix4x4>(projectileCapacity, Allocator.Persistent);
+            for (int a = 0; a < 4; a++) _towerProjMatrices[a] = new NativeArray<Matrix4x4>(projectileCapacity, Allocator.Persistent);
             int pt = art.ProjectileMaterials.Length;
             _projMatrices = new NativeArray<Matrix4x4>[pt];
             _projCounts = new int[pt];
@@ -77,11 +105,18 @@ namespace ChronoDefense.UI
         /// <param name="alpha">Fração entre o tick anterior e o atual (0..1).</param>
         public void Render(CombatSimulation sim, Quaternion billboard, float alpha)
         {
-            for (int t = 0; t < _creepCounts.Length; t++) _creepCounts[t] = 0;
+            for (int t = 0; t < _creepCounts.Length; t++)
+            {
+                _creepCounts[t] = 0;
+                int[] fc = _frameCounts[t];
+                if (fc != null) for (int f = 0; f < fc.Length; f++) fc[f] = 0;
+            }
             for (int t = 0; t < _projCounts.Length; t++) _projCounts[t] = 0;
+            for (int h = 0; h < MaxHeroSlots; h++) _heroProjCounts[h] = 0;
+            for (int a = 0; a < 4; a++) _towerProjCounts[a] = 0;
 
             float clock = (sim.TickCount + alpha) * CombatSimulation.Dt;
-            int flames = 0;
+            int flames = 0, rings = 0;
             var creeps = sim.Creeps;
             for (int i = 0; i < creeps.Capacity; i++)
             {
@@ -113,8 +148,34 @@ namespace ChronoDefense.UI
                         : FacingCamera) * Quaternion.Euler(-4f * step, 0f, roll);
                     y = hop;
                 }
-                NativeArray<Matrix4x4> buf = _creepMatrices[type];
-                buf[_creepCounts[type]++] = Matrix4x4.TRS(new Vector3(p.x, y, p.y), rot, scale);
+                int[] frameCounts = _frameCounts[type];
+                if (frameCounts != null)
+                {
+                    // Caminhada de verdade (Mixamo): o quadro segue o relógio, mais rápido para quem corre mais.
+                    // Sem o pulinho nem o amasse procedurais: as pernas já fazem o trabalho.
+                    int frames = frameCounts.Length, frame = 0;
+                    if (walking)
+                    {
+                        float rate = math.clamp(c.Speed / 1.2f, 0.6f, 1.8f) / _art.CreepCycle[type];
+                        float u = clock * rate + phase * 0.159155f;
+                        frame = (int)((u - math.floor(u)) * frames) % frames;
+                    }
+                    Quaternion face = math.lengthsq(c.Dir) > 1e-6f ? Quaternion.LookRotation(new Vector3(c.Dir.x, 0f, c.Dir.y)) : FacingCamera;
+                    NativeArray<Matrix4x4> fb = _frameMatrices[type][frame];
+                    fb[frameCounts[frame]++] = Matrix4x4.TRS(new Vector3(p.x, 0f, p.y), face, new Vector3(s, s, s));
+                }
+                else
+                {
+                    NativeArray<Matrix4x4> buf = _creepMatrices[type];
+                    buf[_creepCounts[type]++] = Matrix4x4.TRS(new Vector3(p.x, y, p.y), rot, scale);
+                }
+
+                // Reforçado (BTD6): anel de placas de ferro girando devagar no chão, sob o corpo
+                if ((c.Traits & (uint)EnemyTraits.Fortified) != 0 && rings < _ringMatrices.Length)
+                {
+                    float rs = 1.15f * s;
+                    _ringMatrices[rings++] = Matrix4x4.TRS(new Vector3(p.x, 0.04f, p.y), Quaternion.Euler(0f, clock * 25f + c.Serial * 37f, 0f), new Vector3(rs, 1f, rs));
+                }
 
                 // Queimando (fogo do Krog ou melhoria de fogo): chama tremulando em cima do corpo.
                 if (c.DotTimer > 0f && flames < _flameMatrices.Length)
@@ -155,6 +216,29 @@ namespace ChronoDefense.UI
                 float slope = 4f * Arc[v] * (1f - 2f * u) + (ImpactHeight - launch) / total;
                 Vector3 dir = new Vector3(hd.x, slope, hd.y).normalized;
 
+                // Herói com projétil 3D (a lança de verdade do Krog): a malha (ponta em +Y) aponta para o voo,
+                // no mesmo tamanho da lança que ele segura (o herói é desenhado em UnitScale)
+                // Campeão com lança 3D (o Caçador): mesma regra do herói, por arquétipo
+                if (pr.Visual < 4 && _art.TowerProjMesh[pr.Visual] != null)
+                {
+                    NativeArray<Matrix4x4> tb = _towerProjMatrices[pr.Visual];
+                    if (_towerProjCounts[pr.Visual] >= tb.Length) continue;
+                    Quaternion spearRot = Quaternion.FromToRotation(Vector3.up, dir);
+                    tb[_towerProjCounts[pr.Visual]++] = Matrix4x4.TRS(pos, spearRot, Vector3.one * ArtLibrary.UnitScale)
+                                                        * Matrix4x4.Translate(-_art.TowerProjCenter[pr.Visual]);
+                    continue;
+                }
+                int heroSlot = pr.Visual >= CombatSimulation.HeroVisualBase ? pr.Visual - CombatSimulation.HeroVisualBase : -1;
+                if (heroSlot >= 0 && heroSlot < MaxHeroSlots && heroSlot < _art.HeroProjMesh.Length && _art.HeroProjMesh[heroSlot] != null)
+                {
+                    NativeArray<Matrix4x4> hb = _heroProjMatrices[heroSlot];
+                    if (_heroProjCounts[heroSlot] >= hb.Length) continue;
+                    Quaternion spear = Quaternion.FromToRotation(Vector3.up, dir);
+                    hb[_heroProjCounts[heroSlot]++] = Matrix4x4.TRS(pos, spear, Vector3.one * ArtLibrary.UnitScale)
+                                                      * Matrix4x4.Translate(-_art.HeroProjCenter[heroSlot]);
+                    continue;
+                }
+
                 NativeArray<Matrix4x4> buf = _projMatrices[v];
                 int cap = buf.Length;
                 if (_projCounts[v] >= cap) continue;
@@ -177,18 +261,40 @@ namespace ChronoDefense.UI
                 }
             }
 
+            for (int a = 0; a < 4; a++)
+                if (_towerProjCounts[a] > 0)
+                {
+                    var tp = new RenderParams(_art.TowerProjMat[a]) { worldBounds = _bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+                    Graphics.RenderMeshInstanced(tp, _art.TowerProjMesh[a], 0, _towerProjMatrices[a], _towerProjCounts[a]);
+                }
+            for (int h = 0; h < MaxHeroSlots; h++)
+                if (_heroProjCounts[h] > 0)
+                {
+                    var rp = new RenderParams(_art.HeroProjMat[h]) { worldBounds = _bounds, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+                    Graphics.RenderMeshInstanced(rp, _art.HeroProjMesh[h], 0, _heroProjMatrices[h], _heroProjCounts[h]);
+                }
+
             int soldierCount = RenderSoldiers(sim, billboard, alpha, clock, out int barCount);
             int grounds = RenderFireZones(sim, billboard, clock, ref flames);
 
             for (int t = 0; t < _creepCounts.Length; t++)
                 if (_creepCounts[t] > 0)
                     Graphics.RenderMeshInstanced(_creepParams[t], _art.CreepMeshes[t], 0, _creepMatrices[t], _creepCounts[t]);
+            for (int t = 0; t < _frameCounts.Length; t++)
+            {
+                int[] fc = _frameCounts[t];
+                if (fc == null) continue;
+                Mesh[] meshes = _art.CreepFrames[t];
+                for (int f = 0; f < fc.Length; f++)
+                    if (fc[f] > 0) Graphics.RenderMeshInstanced(_creepParams[t], meshes[f], 0, _frameMatrices[t][f], fc[f]);
+            }
             for (int t = 0; t < _projCounts.Length; t++)
                 if (_projCounts[t] > 0)
                     Graphics.RenderMeshInstanced(_projParams[t], _art.QuadCenter, 0, _projMatrices[t], _projCounts[t]);
             if (soldierCount > 0) Graphics.RenderMeshInstanced(_soldierParams, _art.QuadUpright, 0, _soldierMatrices, soldierCount);
             if (grounds > 0) Graphics.RenderMeshInstanced(_fireGroundParams, _art.QuadXZ, 0, _fireGroundMatrices, grounds);
             if (flames > 0) Graphics.RenderMeshInstanced(_flameParams, _art.QuadUpright, 0, _flameMatrices, flames);
+            if (rings > 0) Graphics.RenderMeshInstanced(_ringParams, _art.QuadXZ, 0, _ringMatrices, rings);
             if (barCount > 0)
             {
                 Graphics.RenderMeshInstanced(_barBackParams, _art.QuadCenter, 0, _barBackMatrices, barCount);
@@ -276,10 +382,16 @@ namespace ChronoDefense.UI
             if (_soldierMatrices.IsCreated) _soldierMatrices.Dispose();
             if (_fireGroundMatrices.IsCreated) _fireGroundMatrices.Dispose();
             if (_flameMatrices.IsCreated) _flameMatrices.Dispose();
+            if (_ringMatrices.IsCreated) _ringMatrices.Dispose();
             if (_barBackMatrices.IsCreated) _barBackMatrices.Dispose();
             if (_barFillMatrices.IsCreated) _barFillMatrices.Dispose();
             for (int t = 0; t < _creepMatrices.Length; t++) if (_creepMatrices[t].IsCreated) _creepMatrices[t].Dispose();
+            for (int t = 0; t < _frameMatrices.Length; t++)
+                if (_frameMatrices[t] != null)
+                    for (int f = 0; f < _frameMatrices[t].Length; f++) if (_frameMatrices[t][f].IsCreated) _frameMatrices[t][f].Dispose();
             for (int t = 0; t < _projMatrices.Length; t++) if (_projMatrices[t].IsCreated) _projMatrices[t].Dispose();
+            for (int h = 0; h < MaxHeroSlots; h++) if (_heroProjMatrices[h].IsCreated) _heroProjMatrices[h].Dispose();
+            for (int a = 0; a < 4; a++) if (_towerProjMatrices[a].IsCreated) _towerProjMatrices[a].Dispose();
         }
     }
 }

@@ -55,6 +55,12 @@ namespace ChronoDefense.UI
         // gesto
         bool _pointerDown, _dragging;
         Vector2 _downPos, _lastPos;
+        // Posicionando (torre/herói escolhido na loja): segurar o dedo no chão mostra a prévia com o alcance,
+        // que segue o dedo sem mover a câmera; soltar coloca. Toque rápido continua no modo toque-toque.
+        public const float HoldSeconds = 0.22f;
+        bool _placeHold;
+        int _pointerId = -1;
+        float _downTime;
         int _touchCount;
         float _lastPinch;
 
@@ -196,6 +202,7 @@ namespace ChronoDefense.UI
             switch (t.phase)
             {
                 case UnityEngine.InputSystem.TouchPhase.Began:
+                    _pointerId = t.touchId;
                     BeginPointer(t.screenPosition, IsOverUi(t.touchId));
                     break;
                 case UnityEngine.InputSystem.TouchPhase.Moved:
@@ -232,7 +239,7 @@ namespace ChronoDefense.UI
             }
 
             // Botão esquerdo: arrastar = pan, clicar = tap
-            if (mouse.leftButton.wasPressedThisFrame) BeginPointer(pos, IsOverUi(-1));
+            if (mouse.leftButton.wasPressedThisFrame) { _pointerId = -1; BeginPointer(pos, IsOverUi(-1)); }
             else if (mouse.leftButton.isPressed) MovePointer(pos);
             else if (mouse.leftButton.wasReleasedThisFrame) EndPointer(pos);
         }
@@ -241,22 +248,35 @@ namespace ChronoDefense.UI
         {
             _pointerDown = !overUi;
             _dragging = false;
+            _placeHold = false;
+            _downTime = Time.unscaledTime;
             _downPos = _lastPos = pos;
         }
 
         void MovePointer(Vector2 pos)
         {
             if (!_pointerDown) return;
-            if (!_dragging && (pos - _downPos).sqrMagnitude > TapSlopPixels * TapSlopPixels) _dragging = true;
+            bool moved = (pos - _downPos).sqrMagnitude > TapSlopPixels * TapSlopPixels;
+            if (Placer != null && Placer.IsPlacing)
+            {
+                // segurar ou arrastar o dedo no chão: prévia + alcance seguem o dedo, a câmera fica parada
+                if (!_placeHold && (moved || Time.unscaledTime - _downTime >= HoldSeconds)) _placeHold = true;
+                if (_placeHold) Placer.DragPreview(pos, IsOverUi(_pointerId));
+                _lastPos = pos;
+                return;
+            }
+            if (!_dragging && moved) _dragging = true;
             if (_dragging) PanByScreen(_lastPos, pos);
             _lastPos = pos;
         }
 
         void EndPointer(Vector2 pos)
         {
-            if (_pointerDown && !_dragging && Placer != null) Placer.HandleTap(pos);
+            if (_pointerDown && _placeHold && Placer != null) Placer.DropAt(pos, IsOverUi(_pointerId));   // soltou: coloca
+            else if (_pointerDown && !_dragging && Placer != null) Placer.HandleTap(pos);
             _pointerDown = false;
             _dragging = false;
+            _placeHold = false;
         }
 
         static bool IsOverUi(int pointerId)

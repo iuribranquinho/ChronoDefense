@@ -70,7 +70,7 @@ MonoBehaviour:
   TowerSkins:
   - Archetype: 0
     BaseL1:
-      m_AssetGUID: 2a11fe1dfcddba54095a5fb778b65bf9
+      m_AssetGUID: c4581566dec87a3408a640e9be50f8dd
       m_SubObjectName: 
       m_SubObjectType: 
       m_SubObjectGUID: 
@@ -79,7 +79,7 @@ MonoBehaviour:
     PathL3: []
   - Archetype: 1
     BaseL1:
-      m_AssetGUID: fe986e3ea7d32334c8cbbf19017f2fa2
+      m_AssetGUID: 7c34b2689b3e91d4a8c4a01801cb5fce
       m_SubObjectName: 
       m_SubObjectType: 
       m_SubObjectGUID: 
@@ -88,7 +88,7 @@ MonoBehaviour:
     PathL3: []
   - Archetype: 2
     BaseL1:
-      m_AssetGUID: 18e64c35ff0ebd2488a5130f37a2c859
+      m_AssetGUID: b919e81e18386234ea85b3a9356e7303
       m_SubObjectName: 
       m_SubObjectType: 
       m_SubObjectGUID: 

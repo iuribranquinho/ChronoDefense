@@ -22,4 +22,8 @@ MonoBehaviour:
   Mass: 10
   VatMesh: {fileID: 0}
   VatMaterial: {fileID: 0}
+  WalkFrames: []
+  WalkCycle: 1
+  Child: {fileID: 0}
+  ChildCount: 0
   GoldOverride: -1

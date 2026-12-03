@@ -75,7 +75,10 @@ namespace ChronoDefense.UI
                 return;
             }
 
-            int spot = _sim.OccupiedSpotNear(ground, PickRadius);
+            // 01/12: tocar no corpo do modelo 3D também seleciona (antes só o chão em volta do pedestal contava, e o
+            // Krog, alto, ficava "na frente" de um chão vazio)
+            int spot = PickBySilhouette(screen);
+            if (spot < 0) spot = _sim.OccupiedSpotNear(ground, PickRadius);
             if (spot < 0 || spot == SelectedPedestal) Deselect();
             else Select(spot);
         }
@@ -151,7 +154,7 @@ namespace ChronoDefense.UI
         {
             if (CurrentMode == Mode.PlaceTower && ModeTower == defIndex) { CancelMode(); return; }
             if (!_sim.IsPlaying || defIndex < 0 || defIndex >= _sim.TowerDefs.Length) return;
-            if (!_sim.IsArchetypeAllowed(_sim.TowerDefs[defIndex]) || _sim.Gold < _sim.TowerDefs[defIndex].BaseCost) return;
+            if (!_sim.IsArchetypeAllowed(_sim.TowerDefs[defIndex]) || _sim.Gold < _sim.TowerCost(defIndex) || !_sim.CanAddTower(defIndex)) return;
             Deselect();
             CurrentMode = Mode.PlaceTower;
             ModeTower = defIndex;
@@ -186,6 +189,71 @@ namespace ChronoDefense.UI
             var next = (TargetPriority)((_sim.Units[unit].Priority + 1) % 4);
             _sim.SetPriority(unit, next);
             _hud.ShowContext(SelectedPedestal);
+        }
+
+        /// <summary>Arrastar da loja: entra no modo da torre sem o "tocar de novo cancela" do cartão.</summary>
+        public void EnsureTowerPlacement(int defIndex)
+        {
+            if (CurrentMode == Mode.PlaceTower && ModeTower == defIndex) return;
+            BeginTowerPlacement(defIndex);
+        }
+
+        public bool IsPlacing => CurrentMode == Mode.PlaceTower || CurrentMode == Mode.PlaceHero;
+
+        /// <summary>Arrastando da loja: a prévia segue o dedo; sobre a interface ela some.</summary>
+        public void DragPreview(Vector2 screen, bool overUi)
+        {
+            if (!IsPlacing) return;
+            if (overUi || !_rig.ScreenToGround(screen, out Vector3 ground))
+            {
+                if (_hasPreview) { _hasPreview = false; _range.Hide(); }
+                return;
+            }
+            ground.y = 0f;
+            if (!_hasPreview || (ground - _preview).sqrMagnitude > 0.0025f) SetPreview(ground);
+        }
+
+        /// <summary>
+        /// Pedestal ocupado cujo boneco (uma "cápsula" em pé do chão até a cabeça, vista pela câmera) contém o toque;
+        /// o mais perto da câmera ganha. -1 = nenhum. Zero-GC.
+        /// </summary>
+        int PickBySilhouette(Vector2 screen)
+        {
+            Camera cam = _rig != null ? _rig.Cam : null;
+            if (cam == null) return -1;
+            int best = -1;
+            float bestDepth = float.MaxValue;
+            for (int i = 0; i < _sim.SpotCount; i++)
+            {
+                int unit = _sim.PedestalUnit[i];
+                if (unit < 0) continue;
+                bool hero = _sim.Units[unit].Kind == UnitKind.Hero;
+                float height = (hero ? 1.8f : 1.6f) * ArtLibrary.UnitScale;
+                float halfWidth = 0.45f * ArtLibrary.UnitScale;
+                Vector3 baseW = new Vector3(_sim.Pedestals[i].x, 0f, _sim.Pedestals[i].z);
+                Vector3 a = cam.WorldToScreenPoint(baseW);
+                Vector3 b = cam.WorldToScreenPoint(baseW + Vector3.up * height);
+                if (a.z <= 0f || b.z <= 0f) continue;
+                Vector3 side = cam.WorldToScreenPoint(baseW + cam.transform.right * halfWidth);
+                float radius = Mathf.Max(24f, Vector2.Distance(side, a));
+                // distância do toque ao segmento pé → cabeça, na tela
+                Vector2 ab = (Vector2)b - (Vector2)a, ap = screen - (Vector2)a;
+                float t = Mathf.Clamp01(Vector2.Dot(ap, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+                float d = (screen - ((Vector2)a + ab * t)).magnitude;
+                if (d > radius) continue;
+                if (a.z < bestDepth) { bestDepth = a.z; best = i; }
+            }
+            return best;
+        }
+
+        /// <summary>Soltou o dedo: no chão livre constrói; de volta na loja cancela; lugar inválido mantém a prévia vermelha.</summary>
+        public void DropAt(Vector2 screen, bool overUi)
+        {
+            if (!IsPlacing) return;
+            if (overUi) { CancelMode(); return; }
+            if (!_sim.IsPlaying || !_rig.ScreenToGround(screen, out Vector3 ground)) return;
+            ground.y = 0f;
+            TryPlace(ground);
         }
 
         public void BeginHeroPlacement(int hero)
@@ -243,12 +311,16 @@ namespace ChronoDefense.UI
                 {
                     _renderer.PlayHeroPose(e.A, HeroPose.Skill, HeroPoseView.SkillHold);
                     int heroUnit = e.A >= 0 && e.A < _sim.HeroUnit.Length ? _sim.HeroUnit[e.A] : -1;
-                    if (heroUnit >= 0 && _sim.Units[heroUnit].Pedestal >= 0)
-                        _renderer.PlaySkillThrow(_sim.Units[heroUnit].Pedestal, new Vector3(e.Position.x, 0f, e.Position.z));
+                    int spot = heroUnit >= 0 ? _sim.Units[heroUnit].Pedestal : -1;
+                    _renderer.PlaySkill(e.A, spot, new Vector3(e.Position.x, 0f, e.Position.z), e.Value);
                     break;
                 }
                 case GameEventType.Victory:
                     for (int h = 0; h < _sim.HeroUnit.Length; h++) _renderer.PlayHeroPose(h, HeroPose.Victory, 0f);
+                    _renderer.CelebrateChampions();
+                    break;
+                case GameEventType.ProjectileImpact:
+                    _renderer.PlayImpact(e.A, new Vector3(e.Position.x, 0f, e.Position.z), e.Value);
                     break;
                 case GameEventType.PedestalTelegraph:
                     _renderer.ShowPedestalWarning(e.A, true);
@@ -264,7 +336,10 @@ namespace ChronoDefense.UI
             if (_sim == null || _renderer == null || _renderer.PedestalCount == 0) return;
 
             // PC: a prévia segue o cursor. Sobre a interface (loja), o raio cai fora do mapa e a prévia some.
-            if ((CurrentMode == Mode.PlaceTower || CurrentMode == Mode.PlaceHero || CurrentMode == Mode.AimSkill) && Mouse.current != null
+            // No celular não: o Android expõe um "mouse" parado em (0,0) e a prévia ficava presa no canto inferior esquerdo,
+            // desfazendo o 1º toque (o 2º nunca confirmava).
+            if (!Application.isMobilePlatform
+                && (CurrentMode == Mode.PlaceTower || CurrentMode == Mode.PlaceHero || CurrentMode == Mode.AimSkill) && Mouse.current != null
                 && (!UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.enabled
                     || UnityEngine.InputSystem.EnhancedTouch.Touch.activeTouches.Count == 0)
                 && _rig.ScreenToGround(Mouse.current.position.ReadValue(), out Vector3 hover))

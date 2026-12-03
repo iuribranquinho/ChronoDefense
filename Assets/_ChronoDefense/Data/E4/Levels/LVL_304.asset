@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3818a9ebbf42c8b4aa4cff7f902786f6, type: 3}
+  m_Name: LVL_304
+  m_EditorClassIdentifier: ChronoDefense.Data::ChronoDefense.Data.LevelDataSO
+  GlobalIndex: 304
+  Era: {fileID: 11400000, guid: 95e824a7d2ac1dc41a172491af4d7716, type: 2}
+  Layout: {fileID: 11400000, guid: 57485cee4e81ab041a6c2cb6d9066f0b, type: 2}
+  Waves:
+  - {fileID: 11400000, guid: 400a63660c61477469b99e136f2edf6f, type: 2}
+  - {fileID: 11400000, guid: 27b16c8efd4c6ae479239afa500d09df, type: 2}
+  - {fileID: 11400000, guid: 6e754edc8bd46394ab972a313041e219, type: 2}
+  - {fileID: 11400000, guid: 85d1239ca7da29745ab5597943a75282, type: 2}
+  - {fileID: 11400000, guid: 22fcf66ea350e134cae2ba3a256b0604, type: 2}
+  - {fileID: 11400000, guid: 0f7d0285d8d78ce47b1621a13d618338, type: 2}
+  - {fileID: 11400000, guid: c0325f02b56df744da4dfc82caf59012, type: 2}
+  - {fileID: 11400000, guid: 3b1413c02050ce84390bcc023fc61090, type: 2}
+  - {fileID: 11400000, guid: 345e40fc2f37de94f9adb2baeec6a271, type: 2}
+  - {fileID: 11400000, guid: 9231c9d274a15b44b94338593fc362af, type: 2}
+  - {fileID: 11400000, guid: 7701d35a34e30094aa3df7763086211c, type: 2}
+  - {fileID: 11400000, guid: 3c195f7f9d2f72744a59323836e4abd7, type: 2}
+  - {fileID: 11400000, guid: 731bbc6568831af4a9d96db6cf54bdd7, type: 2}
+  - {fileID: 11400000, guid: f943e598c68428545b11d68be468b4b5, type: 2}
+  Boss: {fileID: 0}
+  StartGoldOverride: -1
+  Lives: 20
+  Biome: 2
+  UnlocksHero: {fileID: 0}
+  Rewards:
+    AccountGold: 0
+    AccountXp: 0
+    UnlocksTower: {fileID: 0}
+    HeroFragments: 0
+    CosmeticId: 0

@@ -18,6 +18,10 @@ namespace ChronoDefense.Data
         public float BossMultiplier;
         /// <summary>Filtro de alvo (ex.: Execute só em Undead|Shadow). None = todos.</summary>
         public EnemyTraits RequiresTraits;
+        /// <summary>Quantos inimigos no máximo, os mais adiantados no caminho (Gara: 5). 0 = todos no raio.</summary>
+        public int MaxTargets;
+        /// <summary>1 = vale para o mapa inteiro, não só para o raio da habilidade (Hammur-Abi: "toda a onda").</summary>
+        public byte WholeMap;
     }
 
     /// <summary>GDD §10.4 — modificador Add/Mul aplicado por um tier de upgrade.</summary>

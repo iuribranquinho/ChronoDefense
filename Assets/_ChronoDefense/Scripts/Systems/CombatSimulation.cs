@@ -57,6 +57,8 @@ namespace ChronoDefense.Systems
         public FlowField Flow;
         public SpatialHashGrid Grid;
         NativeArray<int> _hashScratch, _queryScratch;
+        NativeArray<float4> _impacts;      // impactos do tick para o visual (FireAndResolveJob)
+        NativeArray<int> _impactCount;
 
         public readonly GameEventBuffer Events = new GameEventBuffer(512);
 
@@ -75,6 +77,37 @@ namespace ChronoDefense.Systems
         public int Stars { get; private set; }
         public float Alpha = BalanceFormulas.AlphaNormal;
         public bool InfiniteLives;                      // testes de estresse
+        /// <summary>Dificuldade e modo (estilo BTD6). Definir ANTES do Load; o padrão é Médio · Padrão (= GDD puro).</summary>
+        public MatchRules Rules = MatchRules.Default;
+        /// <summary>Saber Ancestral da conta (melhorias permanentes, estilo BTD6). Definir ANTES do Load.</summary>
+        public KnowledgeBonuses Knowledge = KnowledgeBonuses.None;
+        /// <summary>Modo Livre: depois da vitória, as ondas continuam em ciclo e cada vez mais fortes.</summary>
+        public bool FreePlay { get; private set; }
+        /// <summary>Quantas vezes o jogador continuou depois de perder nesta partida.</summary>
+        public int Continues { get; private set; }
+        bool _bossLeaked;
+        float _powerCooldown;
+        float[] _bossPhaseTimer;                       // ações periódicas do chefe (Regen, StunTowers)
+        public const float BossStunRadius = 7f;        // carga do Rinoceronte-Lanudo: campeões neste raio
+
+        /// <summary>Tempo de jogo da partida em segundos (não muda com a aceleração): recorde por fase.</summary>
+        public float ElapsedSeconds => TickCount * Dt;
+
+        // Camadas (BTD6): filho, quantidade e vidas totais por tipo de inimigo (pré-calculados no Load)
+        int[] _childType, _childCount, _leakTotal;
+        int[] _pickScratch = new int[MaxPickedTargets];   // alvos escolhidos por SkillEffect.MaxTargets (sem alocar no combate)
+        const int MaxPickedTargets = 32;
+
+        /// <summary>Nível (1..20) e XP de cada herói do loadout nesta partida (estilo BTD6).</summary>
+        public int[] HeroLevel { get; private set; }
+        public int[] HeroXp { get; private set; }
+
+        // Foto do começo da onda atual, para a partida salva (preenchida sem alocar em StartNextWave)
+        TowerState[] _snapUnits;
+        UpgradeState[] _snapUpgrades;
+        int[] _snapSpent, _snapHeroXp;
+        int _snapGold, _snapLives, _snapLivesLost, _snapWave, _snapContinues;
+        bool _snapValid, _snapFreePlay;
         public bool AutoStartWaves = true;
 
         // ---- catálogos (somente leitura)
@@ -154,6 +187,8 @@ namespace ChronoDefense.Systems
             Grid = new SpatialHashGrid(creepCap, FlowField.DefaultOrigin);
             _hashScratch = new NativeArray<int>(SpatialHashGrid.CellCount, Allocator.Persistent);
             _queryScratch = new NativeArray<int>(256, Allocator.Persistent);
+            _impacts = new NativeArray<float4>(32, Allocator.Persistent);
+            _impactCount = new NativeArray<int>(1, Allocator.Persistent);
 
             // Pontos: capacidade fixa (zero-GC ao construir). Os pontos sugeridos do layout entram como pontos
             // vazios (invisíveis), reaproveitados quando o jogador constrói em outro lugar.
@@ -172,17 +207,37 @@ namespace ChronoDefense.Systems
             Soldiers = new SoldierState[MaxUnits * SoldiersPerGuard];
             Spent = new int[MaxUnits];
             HeroCooldown = new float[Loadout.Length];
+            HeroLevel = new int[Loadout.Length];
+            HeroXp = new int[Loadout.Length];
+            for (int i = 0; i < HeroLevel.Length; i++)
+            {
+                HeroXp[i] = HeroLeveling.CumulativeXp(1 + math.max(0, Knowledge.HeroStartLevels));   // Lenda Viva
+                HeroLevel[i] = HeroLeveling.LevelForXp(HeroXp[i]);
+            }
+            _snapUnits = new TowerState[MaxUnits];
+            _snapUpgrades = new UpgradeState[MaxUnits];
+            _snapSpent = new int[MaxUnits];
+            _snapHeroXp = new int[Loadout.Length];
+            _snapValid = false;
             HeroUnit = new int[Loadout.Length];
             for (int i = 0; i < HeroUnit.Length; i++) HeroUnit[i] = -1;
 
             _boss = level.Boss;
             _bossSlot = -1;
             _bossPhaseFired = new bool[_boss != null && _boss.Phases != null ? _boss.Phases.Length : 0];
+            _bossPhaseTimer = new float[_bossPhaseFired.Length];
+            for (int i = 0; i < _bossPhaseTimer.Length; i++) _bossPhaseTimer[i] = _boss.Phases[i].Interval;
             _torchPedestal = -1;
 
-            Gold = level.StartGold;
-            StartLives = Lives = level.Lives;
+            Alpha = Rules.Alpha;
+            Gold = (Rules.StartGoldFixed > 0 ? Rules.StartGoldFixed : Rules.StartGold(level.StartGold)) + Knowledge.StartGold;
+            StartLives = Lives = Rules.StartLivesFixed > 0 ? Rules.StartLivesFixed
+                               : Rules.Lives(level.Lives) + (Rules.OneLife ? 0 : Knowledge.ExtraLives);
             LivesLost = 0;
+            FreePlay = false;
+            Continues = 0;
+            _bossLeaked = false;
+            _powerCooldown = 0f;
             WaveNumber = 0;
             TickCount = 0;
             Stars = 0;
@@ -193,24 +248,23 @@ namespace ChronoDefense.Systems
 
         void BuildEnemyCatalog(LevelDataSO level)
         {
-            var list = new System.Collections.Generic.List<EnemyDataSO>();
-            void Add(EnemyDataSO e)
-            {
-                if (e != null && !list.Contains(e)) list.Add(e);
-            }
-            if (level.Waves != null)
-                foreach (var w in level.Waves)
-                    if (w != null && w.Groups != null)
-                        foreach (var g in w.Groups) Add(g.Enemy);
-            if (level.Boss != null)
-            {
-                Add(level.Boss);
-                if (level.Boss.Phases != null)
-                    foreach (var p in level.Boss.Phases) Add(p.SummonType);
-            }
-            EnemyTypes = list.ToArray();
+            // Mesma ordem do LevelRenderer (EnemyCatalog), com os filhos das camadas
+            EnemyTypes = EnemyCatalog.Collect(level);
             for (int i = 0; i < EnemyTypes.Length; i++) EnemyTypes[i].PoolId = i;
             _bossType = level.Boss != null ? level.Boss.PoolId : -1;
+            _childType = new int[EnemyTypes.Length];
+            _childCount = new int[EnemyTypes.Length];
+            _leakTotal = new int[EnemyTypes.Length];
+            for (int i = 0; i < EnemyTypes.Length; i++)
+            {
+                EnemyDataSO e = EnemyTypes[i];
+                bool layered = e.Child != null && e.ChildCount > 0 && i != _bossType && !EnemyCatalog.HasLayerCycle(e);
+                _childType[i] = layered ? e.Child.PoolId : -1;
+                _childCount[i] = layered ? e.ChildCount : 0;
+                if (e.Child != null && e.ChildCount > 0 && !layered && i != _bossType)
+                    Debug.LogWarning($"[Sim] Camadas de {e.name} formam um ciclo; os filhos foram desligados.");
+                _leakTotal[i] = EnemyCatalog.LeakWeightTotal(e);
+            }
         }
 
         void BuildWaveTimeline(LevelDataSO level, out int peak)
@@ -236,7 +290,7 @@ namespace ChronoDefense.Systems
                         if (g.Enemy == null) continue;
                         for (int k = 0; k < g.Count; k++)
                             spawns.Add(new SpawnEvent { Time = g.StartDelay + k * g.Interval, Type = g.Enemy.PoolId });
-                        units += g.Count;
+                        units += g.Count * EnemyCatalog.UnitsPerSpawn(g.Enemy);
                         if (g.Enemy is BossDataSO) units += summons;
                     }
                 }
@@ -274,6 +328,7 @@ namespace ChronoDefense.Systems
 
             for (int h = 0; h < HeroCooldown.Length; h++)
                 if (HeroCooldown[h] > 0f) HeroCooldown[h] = math.max(0f, HeroCooldown[h] - Dt);
+            if (_powerCooldown > 0f) _powerCooldown -= Dt;
 
             UpdateBoss();
 
@@ -289,13 +344,20 @@ namespace ChronoDefense.Systems
                 Towers = Units, Creeps = Creeps.Items,
                 CellStart = Grid.CellStart, CellCount = Grid.CellCount_, Entities = Grid.Entities, Origin = Grid.Origin,
             }.Schedule(MaxUnits, 4, handle);
+            _impactCount[0] = 0;
             handle = new FireAndResolveJob
             {
+                Impacts = _impacts, ImpactCount = _impactCount,
                 Towers = Units, Creeps = Creeps.Items, Zones = Zones, Projectiles = Projectiles,
                 CellStart = Grid.CellStart, CellCount = Grid.CellCount_, Entities = Grid.Entities,
                 Scratch = _queryScratch, Origin = Grid.Origin, Dt = Dt, Seed = (uint)(TickCount * 2654435761u) | 1u,
             }.Schedule(handle);
             handle.Complete();
+            for (int k = 0, n = _impactCount[0]; k < n; k++)
+            {
+                float4 im = _impacts[k];
+                Events.Push(GameEventType.ProjectileImpact, (int)im.w, 0, im.xy, im.z);
+            }
 
             // 8b. Soldados do Guardião: seguram, batem e apanham (antes do Commit contar as mortes)
             UpdateSoldiers();
@@ -303,14 +365,14 @@ namespace ChronoDefense.Systems
             // 9. Commit
             Commit();
 
-            if (Phase == SimPhase.WaveActive && _cursor >= _waveEnd[WaveNumber - 1] && Creeps.ActiveCount == 0)
+            if (Phase == SimPhase.WaveActive && _cursor >= _waveEnd[WaveIndex(WaveNumber)] && Creeps.ActiveCount == 0)
                 OnWaveCleared();
         }
 
         void SpawnDue()
         {
             _waveTime += Dt;
-            int end = _waveEnd[WaveNumber - 1];
+            int end = _waveEnd[WaveIndex(WaveNumber)];
             while (_cursor < end && _spawns[_cursor].Time <= _waveTime)
             {
                 // Pool esgotado: o spawn espera um slot (atrasa no máximo alguns ticks, GDD §3.4)
@@ -320,16 +382,20 @@ namespace ChronoDefense.Systems
         }
 
         /// <summary>Aluga um slot de creep. Retorna o índice ou -1 se o pool estiver cheio.</summary>
-        public int Spawn(int type, float2 at)
+        public int Spawn(int type, float2 at) => Spawn(type, at, 0u);
+
+        /// <summary>Spawn com traços extras (camuflado/regenera herdados do pai, como no BTD6).</summary>
+        public int Spawn(int type, float2 at, uint extraTraits)
         {
             int idx = Creeps.Rent();
             if (idx < 0) return -1;
             EnemyDataSO def = EnemyTypes[type];
             bool boss = type == _bossType;
-            float hp = boss ? BalanceFormulas.BossHp(((BossDataSO)def).HpBase, GlobalLevel)
-                            : BalanceFormulas.CreepHp(def.BaseHp, GlobalLevel, math.max(1, WaveNumber), Alpha);
-            bool flying = (def.Traits & EnemyTraits.Flying) != 0;
-            float2 dir = flying ? math.normalizesafe(_corePos - at) : Flow.View.SampleDirection(at);
+            float hp = (boss ? BalanceFormulas.BossHp(((BossDataSO)def).HpBase, GlobalLevel)
+                             : BalanceFormulas.CreepHp(def.BaseHp, GlobalLevel, math.max(1, WaveNumber), Alpha)) * Rules.HpFactor;
+            if (((uint)def.Traits & (uint)EnemyTraits.Fortified) != 0) hp *= 2f;   // reforçado (BTD6)
+            if (boss && FreePlay) hp *= math.pow(1f + Alpha, math.max(0, WaveNumber - WaveCount));   // chefe também cresce no Modo Livre
+            float2 dir = Flow.View.SampleDirection(at);   // voadores seguem a pista (CombatJobs.StatusMoveJob)
             float lane = boss ? 0f : _rng.NextFloat(-LaneOffsetMax, LaneOffsetMax);
             float2 pos = at + new float2(-dir.y, dir.x) * lane;
 
@@ -338,9 +404,9 @@ namespace ChronoDefense.Systems
                 BasePos = at, Pos = pos, PrevPos = pos, Dir = dir, LaneOffset = lane,
                 Progress = Flow.View.SampleIntegration(at),
                 Hp = hp, MaxHp = hp, Shield = (def.Traits & EnemyTraits.Shield) != 0 ? hp * 0.5f : 0f,
-                Armor = def.Armor, MagicResist = def.MagicResist, Speed = def.Speed, Mass = def.Mass,
-                Traits = (uint)def.Traits, TypeIndex = type, Serial = ++_serial,
-                LeakWeight = def.LeakWeight, Gold = def.KillGold,
+                Armor = def.Armor, MagicResist = def.MagicResist, Speed = def.Speed * Rules.SpeedFactor, Mass = def.Mass,
+                Traits = (uint)def.Traits | extraTraits, TypeIndex = type, Serial = ++_serial,
+                LeakWeight = boss ? def.LeakWeight : _leakTotal[type], Gold = Rules.KillGold(def.KillGold),
                 Flags = CreepFlags.Alive, IsBoss = (byte)(boss ? 1 : 0),
             };
             if (boss)
@@ -366,6 +432,7 @@ namespace ChronoDefense.Systems
                     Events.Push(GameEventType.Kill, i, c.TypeIndex, c.Pos, c.Gold);
                     if (c.IsBoss != 0) OnBossDefeated(c);
                     Creeps.Return(i);
+                    SpawnChildren(c);
                 }
                 else if ((c.Flags & CreepFlags.Leaked) != 0)
                 {
@@ -373,7 +440,7 @@ namespace ChronoDefense.Systems
                     LivesLost += lost;
                     if (!InfiniteLives) Lives = math.max(0, Lives - lost);
                     Events.Push(GameEventType.Leak, i, c.TypeIndex, c.Pos, lost);
-                    if (c.IsBoss != 0) _bossSlot = -1;
+                    if (c.IsBoss != 0) { _bossSlot = -1; _bossLeaked = true; }
                     Creeps.Return(i);
                 }
             }
@@ -385,12 +452,34 @@ namespace ChronoDefense.Systems
             }
         }
 
+        /// <summary>Camadas (BTD6): o pai morto solta os filhos no mesmo ponto, um pouco espalhados para trás.</summary>
+        void SpawnChildren(in CreepState parent)
+        {
+            int type = _childType[parent.TypeIndex];
+            int count = _childCount[parent.TypeIndex];
+            if (type < 0 || count <= 0) return;
+            uint inherit = parent.Traits & (uint)(EnemyTraits.Camo | EnemyTraits.Regen);
+            for (int k = 0; k < count; k++)
+            {
+                float2 at = parent.BasePos - parent.Dir * (0.45f * k);
+                int idx = Spawn(type, at, inherit);
+                if (idx < 0) break;   // pool cheio: os filhos restantes se perdem (raro; o pool é dimensionado com as camadas)
+                CreepState child = Creeps.Items[idx];
+                child.SlowPct = parent.SlowPct; child.SlowTimer = parent.SlowTimer;   // continua lento se o pai estava
+                Creeps.Items[idx] = child;
+            }
+        }
+
         void OnWaveCleared()
         {
-            int bonus = Level.Waves[WaveNumber - 1] != null ? Level.Waves[WaveNumber - 1].GetBonusGold(WaveNumber) : BalanceFormulas.WaveGold(WaveNumber);
+            WaveDataSO cleared = Level.Waves[WaveIndex(WaveNumber)];
+            int bonus = (int)math.round(Rules.WaveGold(cleared != null && !FreePlay ? cleared.GetBonusGold(WaveNumber) : BalanceFormulas.WaveGold(WaveNumber))
+                                        * Knowledge.WaveGoldFactor);
             Gold += bonus;
             Events.Push(GameEventType.WaveCleared, WaveNumber, 0, _corePos, bonus);
-            if (WaveNumber >= WaveCount)
+            for (int h = 0; h < HeroUnit.Length; h++)
+                if (HeroUnit[h] >= 0) GainHeroXp(h, HeroLeveling.WaveXp(WaveNumber));
+            if (!FreePlay && WaveNumber >= WaveCount)
             {
                 Phase = SimPhase.Won;
                 Stars = BalanceFormulas.Stars(true, LivesLost, StartLives);
@@ -399,9 +488,12 @@ namespace ChronoDefense.Systems
             else
             {
                 Phase = SimPhase.Intermission;
-                PhaseTimer = IntermissionTime;
+                PhaseTimer = IntermissionTime * Rules.IntermissionFactor;
             }
         }
+
+        /// <summary>Onda (1-based, pode passar de WaveCount no Modo Livre) → índice da onda configurada.</summary>
+        int WaveIndex(int waveNumber) => WaveCount > 0 ? (waveNumber - 1) % WaveCount : 0;
 
         // =====================================================================================
         // Chefe (GDD §9.2)
@@ -430,6 +522,38 @@ namespace ChronoDefense.Systems
                     UpdateTorch(p);
                     continue;
                 }
+                // Periódicas a partir do limiar: Regen (hibernar do Urso) e StunTowers (carga do Rinoceronte)
+                if ((p.Action == BossAction.Regen || p.Action == BossAction.StunTowers || p.Action == BossAction.Dash) && p.Interval > 0f)
+                {
+                    if (BossHpFraction > p.HpThreshold) continue;
+                    _bossPhaseTimer[i] -= Dt;
+                    if (_bossPhaseTimer[i] > 0f) continue;
+                    _bossPhaseTimer[i] = p.Interval;
+                    if (p.Action == BossAction.Regen)
+                    {
+                        c.Hp = math.min(c.MaxHp, c.Hp + c.MaxHp * p.Value);
+                        Creeps.Items[_bossSlot] = c;
+                        BossHpFraction = c.Hp / c.MaxHp;
+                    }
+                    else if (p.Action == BossAction.Dash)
+                    {
+                        // salto (teleporte) para a frente, seguindo a pista em passos de 0,5 m
+                        float left = math.min(p.Value, 16f);
+                        for (int k = 0; k < 32 && left > 1e-3f; k++)
+                        {
+                            float step = math.min(0.5f, left);
+                            float2 next = c.BasePos + Flow.View.SampleDirection(c.BasePos) * step;
+                            if (!Flow.View.IsWalkable(next)) break;
+                            c.BasePos = next;
+                            left -= step;
+                        }
+                        c.Pos = c.BasePos;
+                        Creeps.Items[_bossSlot] = c;
+                    }
+                    else StunTowersNear(c.Pos, p.Value);
+                    Events.Push(GameEventType.BossPhase, i, (int)p.Action, c.Pos, p.Value);
+                    continue;
+                }
                 if (_bossPhaseFired[i] || BossHpFraction > p.HpThreshold) continue;
                 _bossPhaseFired[i] = true;
                 Events.Push(GameEventType.BossPhase, i, (int)p.Action, c.Pos, p.HpThreshold);
@@ -439,11 +563,29 @@ namespace ChronoDefense.Systems
                         if (p.SummonType != null)
                             for (int k = 0; k < p.SummonCount; k++) Spawn(p.SummonType.PoolId, _lairPos);
                         break;
+                    case BossAction.SummonHere:
+                        if (p.SummonType != null)
+                            for (int k = 0; k < p.SummonCount; k++) Spawn(p.SummonType.PoolId, c.BasePos);
+                        break;
                     case BossAction.Shield:
                         c.Shield += c.MaxHp * p.Value;
                         Creeps.Items[_bossSlot] = c;
                         break;
                 }
+            }
+        }
+
+        /// <summary>Carga que atordoa: congela por <paramref name="seconds"/> s os campeões e heróis perto do chefe.</summary>
+        void StunTowersNear(float2 center, float seconds)
+        {
+            float r2 = BossStunRadius * BossStunRadius;
+            for (int i = 0; i < MaxUnits; i++)
+            {
+                TowerState t = Units[i];
+                if (t.Active == 0 || math.distancesq(t.Pos, center) > r2) continue;
+                t.DisabledTimer = math.max(t.DisabledTimer, seconds);
+                Units[i] = t;
+                if (t.Pedestal >= 0) Events.Push(GameEventType.PedestalDisabled, t.Pedestal, i, t.Pos, seconds);
             }
         }
 
@@ -487,7 +629,7 @@ namespace ChronoDefense.Systems
             _bossSlot = -1;
             BossHpFraction = 0f;
             Events.Push(GameEventType.BossDefeated, 0, c.TypeIndex, c.Pos, 0);
-            if (Level.UnlocksHero != null)
+            if (Level.UnlocksHero != null && !FreePlay)
                 Events.Push(GameEventType.HeroRescued, Level.UnlocksHero.Id, 0, c.Pos, 0);
         }
 
@@ -499,14 +641,11 @@ namespace ChronoDefense.Systems
         public bool StartNextWave(bool early)
         {
             if (Phase != SimPhase.Building && Phase != SimPhase.Intermission) return false;
-            if (WaveNumber >= WaveCount) return false;
-            if (early)
-            {
-                int bonus = math.min(BalanceFormulas.MaxEarlyCallGold, (int)math.ceil(PhaseTimer));   // GDD §8.5
-                Gold += bonus;
-            }
+            if (WaveCount == 0 || (WaveNumber >= WaveCount && !FreePlay)) return false;
+            if (early) Gold += EarlyCallBonus;   // GDD §8.5
+            TakeSnapshot();
             WaveNumber++;
-            _cursor = _waveFirst[WaveNumber - 1];
+            _cursor = _waveFirst[WaveIndex(WaveNumber)];
             _waveTime = 0f;
             Phase = SimPhase.WaveActive;
             PhaseTimer = 0f;
@@ -514,10 +653,57 @@ namespace ChronoDefense.Systems
             return true;
         }
 
-        public int EarlyCallBonus => (Phase == SimPhase.Building || Phase == SimPhase.Intermission)
+        public int EarlyCallBonus => !Rules.NoEarlyBonus && (Phase == SimPhase.Building || Phase == SimPhase.Intermission)
             ? math.min(BalanceFormulas.MaxEarlyCallGold, (int)math.ceil(PhaseTimer)) : 0;
 
-        public bool IsArchetypeAllowed(TowerDataSO def) => BalanceFormulas.IsArchetypeUnlocked(def.Archetype, GlobalLevel);
+        /// <summary>
+        /// Campeão liberado nesta partida. Um modo "Só X" libera os campeões dele mesmo antes do capítulo em que
+        /// abririam (senão "Só Místicos" no capítulo 1 ficaria sem nenhum campeão).
+        /// </summary>
+        public bool IsArchetypeAllowed(TowerDataSO def) =>
+            Rules.AllowsArchetype(def.Archetype)
+            && (Rules.AllowedArchetypes != MatchRules.AllArchetypes || BalanceFormulas.IsArchetypeUnlocked(def.Archetype, GlobalLevel));
+
+        /// <summary>Preço do campeão nesta partida (dificuldade aplicada). Use sempre este, nunca def.BaseCost.</summary>
+        public int TowerCost(int defIndex) => Price(TowerDefs[defIndex].BaseCost);
+
+        /// <summary>Preço final: dificuldade (Rules) e desconto do Saber Ancestral.</summary>
+        public int Price(int baseCost) => Knowledge.PriceFactor == 1f ? Rules.Cost(baseCost)
+                                        : math.max(0, (int)math.round(Rules.Cost(baseCost) * Knowledge.PriceFactor));
+
+        /// <summary>Preço de chamar o herói nesta partida (dificuldade aplicada).</summary>
+        public int HeroCost(int hero) => Price(Loadout[hero].SummonCost);
+
+        /// <summary>Vender é permitido nesta partida? (Desafio Puro proíbe.)</summary>
+        public bool SellAllowed => !Rules.NoSell;
+
+        // =====================================================================================
+        // Modo Livre e Continuar (estilo BTD6)
+        // =====================================================================================
+        /// <summary>Depois da vitória: segue jogando com as ondas em ciclo; a vida cresce com o número da onda (α).</summary>
+        public bool EnterFreePlay()
+        {
+            if (Phase != SimPhase.Won || WaveCount == 0) return false;
+            FreePlay = true;
+            Phase = SimPhase.Intermission;
+            PhaseTimer = IntermissionTime * Rules.IntermissionFactor;
+            return true;
+        }
+
+        /// <summary>Dá para continuar depois de perder? Não se o chefe passou nem no Desafio Puro.</summary>
+        public bool CanContinue => Phase == SimPhase.Lost && !Rules.NoContinue && !_bossLeaked;
+
+        /// <summary>Continua do ponto em que perdeu, com as vidas cheias. O custo (Ouro do Tempo) é cobrado pela UI.</summary>
+        public bool Continue()
+        {
+            if (!CanContinue) return false;
+            Continues++;
+            Lives = StartLives;
+            bool waveRunning = WaveNumber > 0 && (_cursor < _waveEnd[WaveIndex(WaveNumber)] || Creeps.ActiveCount > 0);
+            Phase = waveRunning ? SimPhase.WaveActive : SimPhase.Intermission;
+            if (!waveRunning) PhaseTimer = IntermissionTime;
+            return true;
+        }
 
         // ---------------------------------------------------------------- posicionamento livre (zero-GC)
         /// <summary>Distância do ponto ao eixo do caminho (m).</summary>
@@ -587,7 +773,37 @@ namespace ChronoDefense.Systems
         public bool CanBuild(int pedestal, int defIndex) =>
             pedestal >= 0 && pedestal < SpotCount && PedestalUnit[pedestal] < 0
             && defIndex >= 0 && defIndex < TowerDefs.Length && IsArchetypeAllowed(TowerDefs[defIndex])
-            && Gold >= TowerDefs[defIndex].BaseCost && IsPlaying;
+            && Gold >= TowerCost(defIndex) && IsPlaying && CanAddTower(defIndex);
+
+        /// <summary>Campeões (torres) em campo agora.</summary>
+        public int TowerCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < MaxUnits; i++) if (Units[i].Active != 0 && Units[i].Kind == UnitKind.Tower) n++;
+                return n;
+            }
+        }
+
+        /// <summary>Missão com limite de campeões (ex.: "Dois Caçadores") e o limite foi atingido.</summary>
+        public bool TowerLimitReached => Rules.MaxTowers > 0 && TowerCount >= Rules.MaxTowers;
+
+        /// <summary>Campeões deste tipo em campo (Odisseia: tripulação).</summary>
+        public int TowerCountOf(TowerArchetype a)
+        {
+            int n = 0;
+            for (int i = 0; i < MaxUnits; i++)
+                if (Units[i].Active != 0 && Units[i].Kind == UnitKind.Tower && TowerDefs[Units[i].DefIndex].Archetype == a) n++;
+            return n;
+        }
+
+        /// <summary>Quantos ainda cabem deste tipo na tripulação (int.MaxValue sem Odisseia).</summary>
+        public int CrewLeft(TowerArchetype a) => Rules.HasCrew ? math.max(0, Rules.CrewFor(a) - TowerCountOf(a)) : int.MaxValue;
+
+        /// <summary>Limites de missão e de tripulação deixam pôr mais um campeão deste tipo?</summary>
+        public bool CanAddTower(int defIndex) =>
+            !TowerLimitReached && (!Rules.HasCrew || CrewLeft(TowerDefs[defIndex].Archetype) > 0);
 
         public bool IsPlaying => Phase == SimPhase.Building || Phase == SimPhase.WaveActive || Phase == SimPhase.Intermission;
 
@@ -597,10 +813,11 @@ namespace ChronoDefense.Systems
             TowerDataSO def = TowerDefs[defIndex];
             int slot = PlaceUnit(PedestalXZ(pedestal), pedestal, defIndex, UnitKind.Tower, default);
             if (slot < 0) return -1;
-            Gold -= def.BaseCost;
-            Spent[slot] = def.BaseCost;
+            int cost = TowerCost(defIndex);
+            Gold -= cost;
+            Spent[slot] = cost;
             PedestalUnit[pedestal] = slot;
-            Events.Push(GameEventType.TowerBuilt, slot, pedestal, PedestalXZ(pedestal), def.BaseCost);
+            Events.Push(GameEventType.TowerBuilt, slot, pedestal, PedestalXZ(pedestal), cost);
             return slot;
         }
 
@@ -626,7 +843,7 @@ namespace ChronoDefense.Systems
         {
             TowerDataSO def = TowerDefs[Units[slot].DefIndex];
             int next = Upgrades[slot].Get(path) + 1;
-            return next > UpgradeState.MaxTier ? int.MaxValue : def.GetTierCost(path, next);
+            return next > UpgradeState.MaxTier ? int.MaxValue : Price(def.GetTierCost(path, next));
         }
 
         public bool CanUpgrade(int slot, int path) =>
@@ -650,11 +867,13 @@ namespace ChronoDefense.Systems
             return true;
         }
 
-        public int SellValue(int slot) => BalanceFormulas.SellValue(Spent[slot]);
+        public int SellValue(int slot) => Knowledge.SellBonus > 0f
+            ? (int)math.ceil(Spent[slot] * (BalanceFormulas.SellRatio + Knowledge.SellBonus))
+            : BalanceFormulas.SellValue(Spent[slot]);
 
         public void Sell(int slot)
         {
-            if (slot < 0 || Units[slot].Active == 0 || Units[slot].Kind != UnitKind.Tower || !IsPlaying) return;
+            if (slot < 0 || Units[slot].Active == 0 || Units[slot].Kind != UnitKind.Tower || !IsPlaying || !SellAllowed) return;
             int value = SellValue(slot);
             Gold += value;
             int pedestal = Units[slot].Pedestal;
@@ -680,7 +899,7 @@ namespace ChronoDefense.Systems
             UpgradeState u = Upgrades[slot];
             t.Archetype = (byte)def.Archetype;
             t.Interval = math.max(0.05f, def.GetStat(StatId.Interval, def.Interval, u));
-            t.Range = def.GetStat(StatId.Range, def.Range, u);
+            t.Range = def.GetStat(StatId.Range, def.Range, u) * Knowledge.RangeFor(def.Archetype);
             t.CritChance = def.GetStat(StatId.CritChance, 0f, u);
             t.HitsFlying = (byte)(def.HitsFlying ? 1 : 0);
             bool camo = def.DetectsCamo;
@@ -710,6 +929,7 @@ namespace ChronoDefense.Systems
                 for (int e = 0; e < fx.Length; e++) ApplyOnHitEffect(ref p, fx[e]);
             }
             t.DetectsCamo = (byte)(camo ? 1 : 0);
+            p.Damage *= Knowledge.DamageFor(def.Archetype);   // Saber Ancestral
             t.ProjectileSpeed = ProjectileSpeedFor(def.Archetype);
             t.Payload = p;
             Units[slot] = t;
@@ -749,9 +969,10 @@ namespace ChronoDefense.Systems
             float2 toRally = rally - t.Pos;
             float d = math.length(toRally);
             if (d > t.Range && d > 1e-4f) rally = t.Pos + toRally / d * t.Range;   // caminho longe: fica na borda do alcance
-            int count = math.clamp(def.SoldierCount, 1, SoldiersPerGuard);
-            float hp = math.max(1f, def.SoldierHp) * EraPower;
-            float interval = math.max(0.2f, def.SoldierInterval);
+            UpgradeState u = Upgrades[slot];
+            int count = math.clamp((int)math.round(def.GetStat(StatId.SoldierCount, def.SoldierCount, u)), 1, SoldiersPerGuard);
+            float hp = math.max(1f, def.GetStat(StatId.SoldierHp, def.SoldierHp, u)) * EraPower;   // Veteranos / Formação
+            float interval = math.max(0.2f, def.GetStat(StatId.Interval, def.SoldierInterval, u)); // Fúria
             for (int k = 0; k < SoldiersPerGuard; k++)
             {
                 ref SoldierState s = ref Soldiers[slot * SoldiersPerGuard + k];
@@ -945,6 +1166,11 @@ namespace ChronoDefense.Systems
                 case EffectType.Shred:
                     p.ArmorIgnore = math.max(p.ArmorIgnore, fx.Magnitude);
                     break;
+                case EffectType.Slow:
+                    p.SlowPct = math.max(p.SlowPct, fx.Magnitude);
+                    p.SlowDuration = math.max(p.SlowDuration, fx.Duration);
+                    p.SlowBossMul = fx.BossMultiplier > 0f ? fx.BossMultiplier : 0.5f;
+                    break;
             }
         }
 
@@ -966,16 +1192,16 @@ namespace ChronoDefense.Systems
         public bool HeroesAllowed(bool devOverride) => devOverride || BalanceFormulas.HeroSlotsForLevel(GlobalLevel) > 0;
 
         public bool CanSummonHero(int hero, int pedestal) =>
-            IsPlaying && hero >= 0 && hero < Loadout.Length && HeroUnit[hero] < 0
+            IsPlaying && !Rules.NoHero && hero >= 0 && hero < Loadout.Length && HeroUnit[hero] < 0
             && pedestal >= 0 && pedestal < SpotCount && PedestalUnit[pedestal] < 0
-            && Gold >= Loadout[hero].SummonCost;
+            && Gold >= HeroCost(hero);
 
         public int SummonHero(int hero, int pedestal)
         {
             if (!CanSummonHero(hero, pedestal)) return -1;
             int slot = PlaceUnit(PedestalXZ(pedestal), pedestal, hero, UnitKind.Hero, default);
             if (slot < 0) return -1;
-            Gold -= Loadout[hero].SummonCost;
+            Gold -= HeroCost(hero);
             PedestalUnit[pedestal] = slot;
             HeroUnit[hero] = slot;
             Events.Push(GameEventType.HeroSummoned, hero, pedestal, PedestalXZ(pedestal), 0);
@@ -990,23 +1216,209 @@ namespace ChronoDefense.Systems
             return slot;
         }
 
+        /// <summary>ProjectileState.Visual dos heróis: HeroVisualBase + índice no Loadout (torres usam 0–3).</summary>
+        public const int HeroVisualBase = 200;
+
         void RecomputeHero(int slot)
         {
             TowerState t = Units[slot];
             HeroDataSO h = Loadout[t.DefIndex];
-            t.Interval = math.max(0.05f, h.AttackInterval);
+            int level = HeroLevel != null && t.DefIndex < HeroLevel.Length ? HeroLevel[t.DefIndex] : 1;
+            t.Interval = math.max(0.05f, h.AttackInterval * HeroLeveling.IntervalFactor(level));
             // Simplificação do MVP: o herói ataca do pedestal tudo o que entra no raio de guarda.
-            t.Range = math.max(h.AttackRange, h.GuardRadius);
+            t.Range = math.max(h.AttackRange, h.GuardRadius) * HeroLeveling.RangeFactor(level);
             t.HitsFlying = (byte)(h.AttackRange >= 3f ? 1 : 0);
             t.ProjectileSpeed = h.AttackRange >= 3f ? 18f : 0f;
-            t.Archetype = 255;
+            t.Archetype = (byte)(HeroVisualBase + t.DefIndex);   // o projétil sabe qual herói o atirou (lança 3D do Krog)
             HitPayload p = default;
             p.DamageType = (byte)h.AttackType;
-            p.Damage = h.AttackDamage * EraPower;
+            p.Damage = h.AttackDamage * EraPower * HeroLeveling.DamageFactor(level);
             p.KnockbackBossMul = 0.25f;
             t.Payload = p;
             if (p.Damage <= 0f) t.Range = 0f;
             Units[slot] = t;
+        }
+
+        /// <summary>Soma XP ao herói; ao subir de nível, recalcula os atributos e avisa a apresentação.</summary>
+        public void GainHeroXp(int hero, int xp)
+        {
+            if (hero < 0 || hero >= HeroXp.Length || xp <= 0) return;
+            HeroXp[hero] += (int)math.round(xp * Knowledge.HeroXpFactor);
+            int level = HeroLeveling.LevelForXp(HeroXp[hero]);
+            if (level <= HeroLevel[hero]) return;
+            HeroLevel[hero] = level;
+            int unit = HeroUnit[hero];
+            if (unit >= 0)
+            {
+                RecomputeHero(unit);
+                Events.Push(GameEventType.HeroLevelUp, hero, level, Units[unit].Pos, level);
+            }
+        }
+
+        // =====================================================================================
+        // Partida salva (estilo BTD6): volta no começo da onda em que o jogador saiu
+        // =====================================================================================
+        void TakeSnapshot()
+        {
+            for (int i = 0; i < MaxUnits; i++)
+            {
+                _snapUnits[i] = Units[i];
+                _snapUpgrades[i] = Upgrades[i];
+                _snapSpent[i] = Spent[i];
+            }
+            for (int h = 0; h < _snapHeroXp.Length; h++) _snapHeroXp[h] = HeroXp[h];
+            _snapGold = Gold;
+            _snapLives = Lives;
+            _snapLivesLost = LivesLost;
+            _snapWave = WaveNumber;
+            _snapContinues = Continues;
+            _snapFreePlay = FreePlay;
+            _snapValid = true;
+        }
+
+        /// <summary>
+        /// Preenche o save (aloca: chamar só ao pausar/sair). Durante uma onda, grava a foto do começo dela;
+        /// entre ondas, o estado atual. False se a partida já acabou.
+        /// </summary>
+        public bool CaptureSave(ChronoDefense.Core.SavedMatch save)
+        {
+            if (save == null || Level == null || Phase == SimPhase.Won || Phase == SimPhase.Lost || Phase == SimPhase.Loading) return false;
+            bool snap = Phase == SimPhase.WaveActive && _snapValid;
+            save.Level = Level.name;
+            save.Difficulty = (int)Rules.Difficulty;
+            save.Mode = (int)Rules.Mode;
+            save.Wave = snap ? _snapWave : WaveNumber;
+            save.Gold = snap ? _snapGold : Gold;
+            save.Lives = snap ? _snapLives : Lives;
+            save.LivesLost = snap ? _snapLivesLost : LivesLost;
+            save.Continues = snap ? _snapContinues : Continues;
+            save.FreePlay = snap ? _snapFreePlay : FreePlay;
+            save.Units.Clear();
+            for (int i = 0; i < MaxUnits; i++)
+            {
+                TowerState t = snap ? _snapUnits[i] : Units[i];
+                if (t.Active == 0) continue;
+                UpgradeState u = snap ? _snapUpgrades[i] : Upgrades[i];
+                save.Units.Add(new ChronoDefense.Core.SavedUnit
+                {
+                    Kind = t.Kind, DefIndex = t.DefIndex, X = t.Pos.x, Z = t.Pos.y,
+                    A = u.A, B = u.B, C = u.C, Spent = snap ? _snapSpent[i] : Spent[i], Priority = t.Priority,
+                });
+            }
+            save.HeroXp = new int[HeroXp.Length];
+            for (int h = 0; h < HeroXp.Length; h++) save.HeroXp[h] = snap ? _snapHeroXp[h] : HeroXp[h];
+            return true;
+        }
+
+        /// <summary>Recoloca campeões, heróis, ouro e vidas de um save (logo depois do Load). Avisa a apresentação por eventos.</summary>
+        public bool RestoreSave(ChronoDefense.Core.SavedMatch save)
+        {
+            if (save == null || Level == null || save.Level != Level.name) return false;
+            if (save.HeroXp != null)
+                for (int h = 0; h < HeroXp.Length && h < save.HeroXp.Length; h++)
+                {
+                    HeroXp[h] = save.HeroXp[h];
+                    HeroLevel[h] = HeroLeveling.LevelForXp(HeroXp[h]);
+                }
+            if (save.Units != null)
+                foreach (ChronoDefense.Core.SavedUnit su in save.Units)
+                {
+                    var p = new Vector3(su.X, 0f, su.Z);
+                    if (su.Kind == UnitKind.Tower)
+                    {
+                        if (su.DefIndex < 0 || su.DefIndex >= TowerDefs.Length) continue;
+                        int spot = AcquireSpot(p);
+                        if (spot < 0) continue;
+                        var u = new UpgradeState { A = su.A, B = su.B, C = su.C };
+                        int slot = PlaceUnit(PedestalXZ(spot), spot, su.DefIndex, UnitKind.Tower, u);
+                        if (slot < 0) continue;
+                        Spent[slot] = su.Spent;
+                        PedestalUnit[spot] = slot;
+                        SetPriority(slot, (TargetPriority)su.Priority);
+                        Events.Push(GameEventType.TowerBuilt, slot, spot, PedestalXZ(spot), 0);
+                    }
+                    else if (su.Kind == UnitKind.Hero)
+                    {
+                        int hero = su.DefIndex;
+                        if (hero < 0 || hero >= Loadout.Length || HeroUnit[hero] >= 0) continue;
+                        int spot = AcquireSpot(p);
+                        if (spot < 0) continue;
+                        int slot = PlaceUnit(PedestalXZ(spot), spot, hero, UnitKind.Hero, default);
+                        if (slot < 0) continue;
+                        PedestalUnit[spot] = slot;
+                        HeroUnit[hero] = slot;
+                        SetPriority(slot, (TargetPriority)su.Priority);
+                        Events.Push(GameEventType.HeroSummoned, hero, spot, PedestalXZ(spot), 0);
+                    }
+                }
+            WaveNumber = math.clamp(save.Wave, 0, FreePlay || save.FreePlay ? int.MaxValue : WaveCount);
+            Gold = save.Gold;
+            Lives = math.max(1, save.Lives);
+            LivesLost = save.LivesLost;
+            Continues = save.Continues;
+            FreePlay = save.FreePlay;
+            Phase = WaveNumber > 0 ? SimPhase.Intermission : SimPhase.Building;
+            PhaseTimer = FirstWaveDelay;   // tempo para o jogador se situar antes da próxima onda
+            _snapValid = false;
+            return true;
+        }
+
+        // =====================================================================================
+        // Poderes de uso único (BTD6 Powers) — zero-GC; o estoque fica na conta (HUD)
+        // =====================================================================================
+        public float PowerCooldown => math.max(0f, _powerCooldown);
+
+        public bool CanUsePower(PowerId p) =>
+            IsPlaying && !Rules.NoPowers && _powerCooldown <= 0f && !(p == PowerId.Palisade && Rules.OneLife);
+
+        public bool UsePower(PowerId p)
+        {
+            if (!CanUsePower(p)) return false;
+            float value = 0f;
+            switch (p)
+            {
+                case PowerId.StoneRain:
+                case PowerId.FrostAge:
+                    for (int i = 0; i < Creeps.Capacity; i++)
+                    {
+                        if (Creeps.Active[i] == 0) continue;
+                        CreepState c = Creeps.Items[i];
+                        if ((c.Flags & CreepFlags.Alive) == 0) continue;
+                        if (p == PowerId.StoneRain)
+                        {
+                            float dmg = Powers.StoneRainDamage * EraPower * (c.IsBoss != 0 ? Powers.StoneRainBossMul : 1f);
+                            DamageCalculator.ApplyDamage(ref c, DamageCalculator.AgainstCreep(c, dmg, (byte)DamageType.True, false, 0f));
+                            c.HitFlash = 1f;
+                        }
+                        else DamageCalculator.ApplySlow(ref c, Powers.FrostSlow, Powers.FrostDuration);
+                        Creeps.Items[i] = c;
+                        value += 1f;
+                    }
+                    break;
+                case PowerId.Bonfire:
+                    int gold = Powers.BonfireGold(WaveNumber);
+                    Gold += gold;
+                    value = gold;
+                    break;
+                case PowerId.WarDrums:
+                    for (int i = 0; i < MaxUnits; i++)
+                    {
+                        TowerState t = Units[i];
+                        if (t.Active == 0) continue;
+                        t.AttackSpeedTimer = math.max(t.AttackSpeedTimer, Powers.DrumsDuration);
+                        t.AttackSpeedBonus = math.max(t.AttackSpeedBonus, Powers.DrumsBonus);
+                        Units[i] = t;
+                        value += 1f;
+                    }
+                    break;
+                case PowerId.Palisade:
+                    Lives += Powers.PalisadeLives;
+                    value = Powers.PalisadeLives;
+                    break;
+            }
+            _powerCooldown = Powers.Cooldown;
+            Events.Push(GameEventType.PowerUsed, (int)p, 0, _corePos, value);
+            return true;
         }
 
         public float HeroSkillCooldownMax(int hero) => Loadout[hero].Skill != null ? Loadout[hero].Skill.Cooldown : 0f;
@@ -1020,6 +1432,7 @@ namespace ChronoDefense.Systems
         {
             if (!CanCastHeroSkill(hero)) return false;
             SkillDataSO s = Loadout[hero].Skill;
+            float levelMul = HeroLeveling.SkillFactor(HeroLevel[hero]);
             if (s.Targeting == SkillTargeting.Self || s.Targeting == SkillTargeting.Global)
                 point = Units[HeroUnit[hero]].Pos;
             float radius = s.Targeting == SkillTargeting.Global ? 1000f : s.Radius;
@@ -1033,10 +1446,48 @@ namespace ChronoDefense.Systems
                 SkillEffect fx = s.Effects[i];
                 if (fx.Type == EffectType.DoT && s.Duration > 0f)
                 {
-                    OpenZone(point, radius, s.Duration, fx.Magnitude * EraPower, (byte)fx.DamageType, crowd);
+                    OpenZone(point, radius, s.Duration, fx.Magnitude * EraPower * levelMul, (byte)fx.DamageType, crowd);
                     continue;
                 }
-                ApplyInstantEffect(fx, point, radius);
+                if (fx.Type == EffectType.AttackSpeedBuff)
+                {
+                    // Jehanne: campeões no raio atacam mais rápido por Duration s (mesmo mecanismo dos Tambores de Guerra)
+                    float rr = radius * radius;
+                    for (int u = 0; u < MaxUnits; u++)
+                    {
+                        TowerState t = Units[u];
+                        if (t.Active == 0 || t.Kind != UnitKind.Tower || math.distancesq(t.Pos, point) > rr) continue;
+                        t.AttackSpeedTimer = math.max(t.AttackSpeedTimer, fx.Duration);
+                        t.AttackSpeedBonus = math.max(t.AttackSpeedBonus, fx.Magnitude);
+                        Units[u] = t;
+                    }
+                    continue;
+                }
+                if (fx.Type == EffectType.CritBuff)
+                {
+                    // Turing: todos os campeões e heróis acertam crítico por Duration s
+                    for (int u = 0; u < MaxUnits; u++)
+                    {
+                        TowerState t = Units[u];
+                        if (t.Active == 0) continue;
+                        t.CritTimer = math.max(t.CritTimer, fx.Duration);
+                        Units[u] = t;
+                    }
+                    continue;
+                }
+                if (fx.Type == EffectType.CoreShield)
+                {
+                    // Marx: escudo do Núcleo = vidas extras que podem passar das vidas iniciais (até +Magnitude)
+                    if (!InfiniteLives) Lives = math.max(Lives, math.min(Lives + (int)fx.Magnitude, StartLives + (int)fx.Magnitude));
+                    continue;
+                }
+                if (fx.Type == EffectType.HealCore)
+                {
+                    // Yeshua: devolve vidas ao Núcleo (sem passar do que a partida começou, se já estiver acima disso)
+                    if (!InfiniteLives) Lives = math.max(Lives, math.min(Lives + (int)fx.Magnitude, math.max(StartLives, Lives)));
+                    continue;
+                }
+                ApplyInstantEffect(fx, point, fx.WholeMap != 0 ? 1000f : radius, levelMul);
             }
             HeroCooldown[hero] = s.Cooldown;
             Events.Push(GameEventType.SkillCast, hero, s.Id, point, radius);
@@ -1057,20 +1508,57 @@ namespace ChronoDefense.Systems
             }
         }
 
-        void ApplyInstantEffect(in SkillEffect fx, float2 center, float radius)
+        /// <summary>Marca em _pickScratch os N inimigos do raio mais perto do Núcleo (menor Progress). Devolve quantos.</summary>
+        int PickLeading(in SkillEffect fx, float2 center, float r2)
         {
-            float r2 = radius * radius;
+            int want = math.min(fx.MaxTargets, MaxPickedTargets), got = 0;
             for (int i = 0; i < Creeps.Capacity; i++)
             {
                 if (Creeps.Active[i] == 0) continue;
                 CreepState c = Creeps.Items[i];
                 if ((c.Flags & CreepFlags.Alive) == 0 || math.distancesq(c.Pos, center) > r2) continue;
                 if (fx.RequiresTraits != EnemyTraits.None && (c.Traits & (uint)fx.RequiresTraits) == 0) continue;
+                if (got < want) { _pickScratch[got++] = i; continue; }
+                int worst = 0;   // troca o menos adiantado da lista, se este estiver mais adiantado
+                for (int k = 1; k < got; k++)
+                    if (Creeps.Items[_pickScratch[k]].Progress > Creeps.Items[_pickScratch[worst]].Progress) worst = k;
+                if (c.Progress < Creeps.Items[_pickScratch[worst]].Progress) _pickScratch[worst] = i;
+            }
+            return got;
+        }
+
+        float2 _pullCenter;   // centro do puxão do Newton (ApplyEffectTo)
+
+        void ApplyInstantEffect(in SkillEffect fx, float2 center, float radius, float damageMul = 1f)
+        {
+            _pullCenter = center;
+            float r2 = radius * radius;
+            if (fx.MaxTargets > 0)
+            {
+                int n = PickLeading(fx, center, r2);
+                for (int k = 0; k < n; k++) ApplyEffectTo(fx, _pickScratch[k], damageMul);
+                return;
+            }
+            for (int i = 0; i < Creeps.Capacity; i++)
+            {
+                if (Creeps.Active[i] == 0) continue;
+                CreepState c = Creeps.Items[i];
+                if ((c.Flags & CreepFlags.Alive) == 0 || math.distancesq(c.Pos, center) > r2) continue;
+                if (fx.RequiresTraits != EnemyTraits.None && (c.Traits & (uint)fx.RequiresTraits) == 0) continue;
+                ApplyEffectTo(fx, i, damageMul);
+            }
+        }
+
+        /// <summary>Um efeito instantâneo num inimigo (já filtrado por raio e traços).</summary>
+        void ApplyEffectTo(in SkillEffect fx, int i, float damageMul)
+        {
+            {
+                CreepState c = Creeps.Items[i];
                 float bossMul = c.IsBoss != 0 ? fx.BossMultiplier : 1f;
                 switch (fx.Type)
                 {
                     case EffectType.Damage:
-                        DamageCalculator.ApplyDamage(ref c, DamageCalculator.AgainstCreep(c, fx.Magnitude * EraPower, (byte)fx.DamageType, false, 0f));
+                        DamageCalculator.ApplyDamage(ref c, DamageCalculator.AgainstCreep(c, fx.Magnitude * EraPower * damageMul, (byte)fx.DamageType, false, 0f));
                         break;
                     case EffectType.Slow: DamageCalculator.ApplySlow(ref c, fx.Magnitude * bossMul, fx.Duration); break;
                     case EffectType.Stun: DamageCalculator.ApplyStun(ref c, fx.Duration); break;
@@ -1082,6 +1570,53 @@ namespace ChronoDefense.Systems
                         c.ShredTimer = math.max(c.ShredTimer, fx.Duration);
                         break;
                     case EffectType.RemoveShield: c.Shield = 0f; break;
+                    case EffectType.Confuse:
+                        // Trino Socrático: param a marcha e brigam entre si (dano verdadeiro leve); chefes só ficam lentos
+                        if (c.IsBoss != 0) DamageCalculator.ApplySlow(ref c, 0.5f, fx.Duration);
+                        else
+                        {
+                            DamageCalculator.ApplyStun(ref c, fx.Duration);
+                            if (fx.Magnitude > 0f && c.DotTimer <= 0f)
+                            { c.DotDps = fx.Magnitude * EraPower * damageMul; c.DotTimer = fx.Duration; c.DotType = (byte)DamageType.True; }
+                        }
+                        break;
+                    case EffectType.Knockup:
+                        DamageCalculator.ApplyStun(ref c, fx.Duration);   // no ar: não anda (chefe: metade, regra de CC)
+                        break;
+                    case EffectType.Pull:
+                    {
+                        // Newton: puxa para o centro em passos de 0,5 m, só por onde dá para andar (chefe: metade)
+                        float left = fx.Magnitude * bossMul;
+                        for (int k = 0; k < 24 && left > 1e-3f; k++)
+                        {
+                            float2 to = _pullCenter - c.BasePos;
+                            float d = math.length(to);
+                            if (d < 0.3f) break;
+                            float step = math.min(0.5f, math.min(left, d));
+                            float2 next = c.BasePos + to / d * step;
+                            if ((c.Traits & (uint)EnemyTraits.Flying) == 0 && !Flow.View.IsWalkable(next)) break;
+                            c.BasePos = next;
+                            left -= step;
+                        }
+                        c.Pos = c.BasePos;
+                        break;
+                    }
+                    case EffectType.MassDamage:
+                        DamageCalculator.ApplyDamage(ref c, DamageCalculator.AgainstCreep(c,
+                            fx.Magnitude * EraPower * damageMul * math.clamp(c.Mass / 30f, 0.3f, 5f), (byte)fx.DamageType, false, 0f));
+                        break;
+                    case EffectType.HpDrain:
+                        DamageCalculator.ApplyDamage(ref c, c.Hp * (c.IsBoss != 0 ? fx.BossMultiplier : fx.Magnitude));
+                        break;
+                    case EffectType.DoT:
+                        // DoT "no corpo" (sem zona): sangramento do Temüjin, erosão do Al-Mu'allim
+                        if (fx.Magnitude * EraPower * damageMul >= c.DotDps || c.DotTimer <= 0f)
+                        { c.DotDps = fx.Magnitude * EraPower * damageMul * bossMul; c.DotTimer = fx.Duration; c.DotType = (byte)fx.DamageType; }
+                        break;
+                    case EffectType.Execute:
+                        // Julius (tropas leves) e Yeshua (mortos-vivos/sombras): somem na hora; chefe perde Magnitude da vida máxima
+                        DamageCalculator.ApplyDamage(ref c, c.IsBoss != 0 ? fx.Magnitude * c.MaxHp : c.Hp + c.Shield + 1f);
+                        break;
                 }
                 Creeps.Items[i] = c;
             }
@@ -1096,6 +1631,8 @@ namespace ChronoDefense.Systems
             Grid.Dispose();
             if (_hashScratch.IsCreated) _hashScratch.Dispose();
             if (_queryScratch.IsCreated) _queryScratch.Dispose();
+            if (_impacts.IsCreated) _impacts.Dispose();
+            if (_impactCount.IsCreated) _impactCount.Dispose();
             Flow?.Dispose();
             Flow = null;
         }

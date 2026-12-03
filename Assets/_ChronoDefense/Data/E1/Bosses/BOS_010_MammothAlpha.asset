@@ -22,6 +22,10 @@ MonoBehaviour:
   Mass: 200
   VatMesh: {fileID: 2881919831337679534, guid: 72cb21073ad19bf49bef87774118346c, type: 3}
   VatMaterial: {fileID: 2100000, guid: 899dbe8e7e767d544b1f97de09bc95ed, type: 2}
+  WalkFrames: []
+  WalkCycle: 1
+  Child: {fileID: 0}
+  ChildCount: 0
   GoldOverride: 150
   DisplayName:
     m_TableReference:
@@ -32,6 +36,7 @@ MonoBehaviour:
     m_FallbackState: 0
     m_WaitForCompletion: 0
     m_LocalVariables: []
+  Title: 
   HpBase: 3000
   Phases:
   - HpThreshold: 1
