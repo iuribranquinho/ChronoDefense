@@ -34,16 +34,19 @@ namespace ChronoDefense.Data
         }
 
         public string CrewText =>
-            CrewMarksman + " Caçador · " + CrewLauncher + " Catapulta · " + CrewAlchemist + " Xamã · " + CrewGuard + " Guardião";
+            CrewMarksman + " Caçador · " + CrewLauncher + " Catapulta · " + CrewAlchemist + " Xamã · " + CrewGuard + " Acampamento";
     }
 
     public static class OdysseyCatalog
     {
         public static string WeekKey(System.DateTime utc)
         {
-            var cal = System.Globalization.CultureInfo.InvariantCulture.Calendar;
-            int week = cal.GetWeekOfYear(utc, System.Globalization.CalendarWeekRule.FirstFourDayWeek, System.DayOfWeek.Monday);
-            return utc.Year + "-W" + week.ToString("00");
+            // Semana ISO 8601 (segunda a domingo; o ano é o da quinta-feira da semana). Antes usava utc.Year com o
+            // número da semana: 01–03/01/2027 viravam "2027-W53" e a Odisseia trocava e pagava de novo (QA 03/12).
+            System.DateTime d = utc.Date;
+            System.DateTime thursday = d.AddDays(3 - ((int)d.DayOfWeek + 6) % 7);
+            int week = (thursday.DayOfYear - 1) / 7 + 1;
+            return thursday.Year + "-W" + week.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
         }
 
         public static OdysseyDef For(System.DateTime utc)

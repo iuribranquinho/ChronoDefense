@@ -79,10 +79,14 @@ namespace ChronoDefense.Tests
         [Test]
         public void IntegrationDecreasesTowardCore()
         {
+            // Pontos da própria rota (as coordenadas fixas antigas ficaram fora da pista quando o mapa 1 mudou)
             var view = _flow.View;
-            float lair = view.SampleIntegration(new float2(24f, 22f));
-            float mid = view.SampleIntegration(new float2(4f, 6f));
+            Vector3[] path = MvpDataGenerator.PathPolyline;
+            Vector3 a = path[1], b = path[path.Length / 2];
+            float lair = view.SampleIntegration(new float2(a.x, a.z));
+            float mid = view.SampleIntegration(new float2(b.x, b.z));
             float core = view.SampleIntegration(_flow.CorePos);
+            Assert.Less(lair, FlowField.Unreached, "início da rota fora da pista");
             Assert.Greater(lair, mid);
             Assert.Greater(mid, core);
         }

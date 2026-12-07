@@ -23,7 +23,7 @@ namespace ChronoDefense.UI
         static readonly Color Locked = new Color32(60, 50, 40, 255), Disabled = new Color32(90, 70, 50, 255), Chosen = new Color32(70, 120, 40, 255);
         static readonly Color Panel = new Color32(32, 52, 82, 235), PanelEdge = new Color32(214, 170, 70, 255), XpBlue = new Color32(70, 190, 255, 255);
         static readonly string[] EraNames = HeroRoster.EraNames;
-        static readonly string[] ChampionNames = { "Caçador", "Catapulta de Pedra", "Xamã", "Guardião" };
+        static readonly string[] ChampionNames = { "Caçador", "Catapulta de Pedra", "Xamã", "Acampamento do Clã" };
         static readonly string[] ChampionRoles =
         {
             "Atirador · arremessa lanças de longe",
@@ -44,6 +44,10 @@ namespace ChronoDefense.UI
         float _resetArmedUntil;
         TMP_Text _resetLabel;
         HubHeroView _heroView;
+        RectTransform _heroRect;
+        HeroDataSO _shownHero;
+        /// <summary>Herói de um id (o MainMenuController liga ao Campaign); usado para trocar o herói da praça.</summary>
+        public Func<int, HeroDataSO> HeroLookup;
 
         /// <summary>Chamado por "Apagar progresso" para limpar as estrelas de cada fase (o menu sabe quais são).</summary>
         public Action ResetStars;
@@ -61,7 +65,7 @@ namespace ChronoDefense.UI
             _font = font;
             _rounded = rounded;
             BuildBackground();
-            BuildHero(hero);
+            BuildHero(HubHero(hero));
             BuildTopBar();
             BuildLeftColumn();
             BuildChest();
@@ -84,7 +88,7 @@ namespace ChronoDefense.UI
             if (_resetLabel != null && _resetArmedUntil > 0f && Time.unscaledTime > _resetArmedUntil)
             {
                 _resetArmedUntil = 0f;
-                _resetLabel.text = "Apagar progresso";
+                _resetLabel.text = Loc.Tr("Apagar progresso");
             }
             float k = 1f + 0.06f * Mathf.Sin(Time.unscaledTime * 5f);
             if (_chestBubble != null && _chestBadge != null && _chestBadge.activeSelf) _chestBubble.transform.localScale = new Vector3(k, k, 1f);
@@ -108,14 +112,29 @@ namespace ChronoDefense.UI
             fit.aspectRatio = bg != null ? (float)bg.width / bg.height : 16f / 9f;
         }
 
+        /// <summary>Herói da praça: o escolhido, se já tem modelo 3D; senão o Krog fica no lugar.</summary>
+        HeroDataSO HubHero(HeroDataSO h)
+        {
+            if (h != null && h.ViewPrefab != null && h.ViewPrefab.RuntimeKeyIsValid()) return h;
+            return HeroLookup != null ? HeroLookup(1) : h;
+        }
+
         void BuildHero(HeroDataSO hero)
         {
+            int sibling = _heroRect != null ? _heroRect.GetSiblingIndex() : -1;   // fica atrás da interface, como antes
+            if (_heroView != null) Destroy(_heroView.gameObject);   // trocou de herói no Salão
+            if (_heroRect != null) Destroy(_heroRect.gameObject);
+            _heroView = null;
+            _heroRect = null;
+            _shownHero = hero;
             if (hero == null) return;
             var heroGo = new GameObject("HubHero");
             heroGo.transform.SetParent(transform, false);
             _heroView = heroGo.AddComponent<HubHeroView>();
             RenderTexture rt = _heroView.Begin(hero);
             var r = ArtRect("Hero", UiArt.HubHeroRect);
+            _heroRect = r;
+            if (sibling >= 0) r.SetSiblingIndex(sibling);
             var view = Rect("View", r, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f));
             Stretch(view);
             var raw = view.gameObject.AddComponent<RawImage>();
@@ -201,7 +220,7 @@ namespace ChronoDefense.UI
             r.offsetMin = r.offsetMax = Vector2.zero;
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             if (_font != null) t.font = _font;
-            t.text = text;
+            t.text = Loc.TrAll(text);
             t.fontStyle = FontStyles.Bold;
             t.color = color;
             t.alignment = align;
@@ -218,14 +237,24 @@ namespace ChronoDefense.UI
         void Refresh()
         {
             ProfileData d = PlayerProfile.Data;
-            if (_level != null) _level.text = "NÍVEL " + d.Level;
+            if (HeroLookup != null && _shownHero != null && _shownHero.Id != d.SelectedHero)
+            {
+                HeroDataSO h = HubHero(HeroLookup(d.SelectedHero));
+                if (h != null && h != _shownHero)
+                {
+                    BuildHero(h);
+                    bool visible = _hubRoot == null || _hubRoot.gameObject.activeSelf;
+                    if (_heroView != null) _heroView.SetVisible(visible);
+                }
+            }
+            if (_level != null) _level.text = Loc.Tr("NÍVEL ") + d.Level;
             if (_levelBadge != null) _levelBadge.text = d.Level.ToString();
             if (_xpFill != null) _xpFill.fillAmount = Mathf.Clamp01(d.Xp / (float)ProgressionRules.XpToNext(d.Level));
             if (_gold != null) _gold.text = d.Gold.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
             if (_gems != null) _gems.text = d.Gems.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
             bool chest = PlayerProfile.CanOpenChest(DateTime.UtcNow);
             if (_chestBadge != null) _chestBadge.SetActive(chest);
-            if (_chestText != null) _chestText.text = chest ? "RECOMPENSA\nDIÁRIA" : "VOLTE\nAMANHÃ";
+            if (_chestText != null) _chestText.text = Loc.Tr(chest ? "RECOMPENSA\nDIÁRIA" : "VOLTE\nAMANHÃ");
             if (_achBadge != null) _achBadge.SetActive(PlayerProfile.ClaimableCount() > 0);
             if (_knowledgeBadge != null) _knowledgeBadge.SetActive(HasAffordableKnowledge());
             if (_questBadge != null) _questBadge.SetActive(HasOpenQuest());
@@ -272,6 +301,7 @@ namespace ChronoDefense.UI
             cb.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
             b.colors = cb;
             b.onClick.AddListener(onClick);
+            b.onClick.AddListener(GameAudio.Click);
             var br = Rect("Badge", r, new Vector2(1f, 1f), new Vector2(-size * 0.12f, -size * 0.12f), new Vector2(34f, 34f), new Vector2(0.5f, 0.5f));
             var bi = Img(br, Red);
             bi.sprite = _rounded;
@@ -366,6 +396,8 @@ namespace ChronoDefense.UI
             var pi = Img(panel, Wood);
             pi.sprite = _rounded;
             pi.type = Image.Type.Sliced;
+            // segura o toque dentro do painel: sem isso o clique subia até o fundo escuro e fechava a janela (QA 03/12)
+            panel.gameObject.AddComponent<Button>().transition = Selectable.Transition.None;
             var po = panel.gameObject.AddComponent<Outline>();
             po.effectColor = WoodDark;
             po.effectDistance = new Vector2(6f, -6f);
@@ -439,6 +471,7 @@ namespace ChronoDefense.UI
             var b = r.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
             if (onClick != null) b.onClick.AddListener(onClick);
+            b.onClick.AddListener(GameAudio.Click);
             text = Label(r, label, 28, Color.white, Vector2.zero, size);
             text.alignment = TextAlignmentOptions.Center;
             return b;
@@ -520,13 +553,14 @@ namespace ChronoDefense.UI
         // ================================================================== Configurações
         public void OpenSettings()
         {
-            var p = OpenModal("Configurações", 900f, 700f);
+            var p = OpenModal("Configurações", 900f, 1000f);
             ProfileData d = PlayerProfile.Data;
             // os sliders só mudam o valor; o perfil é gravado ao fechar a janela (não a cada quadro do arrasto)
-            SliderRow(p, "Música", 170f, d.Music, v => PlayerProfile.Data.Music = v);
-            SliderRow(p, "Efeitos", 260f, d.Sfx, v => { PlayerProfile.Data.Sfx = v; AudioListener.volume = v; });
+            // Volumes separados (Bloco 4): música e efeitos vão para o GameAudio, não mais para o AudioListener inteiro
+            SliderRow(p, "Música", 10f, d.Music, v => PlayerProfile.Data.Music = v);
+            SliderRow(p, "Efeitos", 95f, d.Sfx, v => PlayerProfile.Data.Sfx = v);
 
-            Label(p, "Qualidade gráfica", 32, Color.white, new Vector2(-230f, 350f - 400f), new Vector2(360f, 50f)).alignment = TextAlignmentOptions.Left;
+            Label(p, "Qualidade gráfica", 32, Color.white, new Vector2(-230f, 165f), new Vector2(360f, 50f)).alignment = TextAlignmentOptions.Left;
             // os três níveis do projeto (Low / Medium / High, ligados a URP_Low/Medium/High), achados pelo nome
             for (int i = 0; i < 3; i++)
             {
@@ -534,7 +568,7 @@ namespace ChronoDefense.UI
                 if (q < 0) continue;
                 string label = QualityLabels[i];
                 Color c = QualitySettings.GetQualityLevel() == q ? Green : WoodLight;
-                SmallButton(p, label, c, new Vector2(0.5f, 0.5f), new Vector2(20f + i * 160f, 350f - 400f), new Vector2(140f, 64f), () =>
+                SmallButton(p, label, c, new Vector2(0.5f, 0.5f), new Vector2(20f + i * 160f, 165f), new Vector2(140f, 64f), () =>
                 {
                     QualitySettings.SetQualityLevel(q, true);
                     PlayerProfile.Data.Quality = q;
@@ -543,9 +577,30 @@ namespace ChronoDefense.UI
                 }, out _);
             }
 
+            // Idioma (Bloco 3, 03/12): Português (padrão) ou English; recarrega a cena para remontar todos os textos
+            Label(p, "Idioma", 32, Color.white, new Vector2(-230f, 75f), new Vector2(360f, 50f)).alignment = TextAlignmentOptions.Left;
+            for (int i = 0; i < 2; i++)
+            {
+                bool english = i == 1;
+                Color c = Loc.English == english ? Green : WoodLight;
+                SmallButton(p, english ? "English" : "Português", c, new Vector2(0.5f, 0.5f), new Vector2(20f + i * 160f, 75f), new Vector2(150f, 64f), () =>
+                {
+                    if (Loc.English == english) return;
+                    Loc.SetEnglish(english);
+                    PlayerProfile.Save();
+                    UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+                }, out _);
+            }
+
+            // Bloco 4: vibração do celular (vazamento, chefe, derrota) e números de ouro sobre os inimigos derrotados
+            ToggleRow(p, "Vibração", -15f, d.Vibration, on => PlayerProfile.Data.Vibration = on);
+            ToggleRow(p, "Números de ouro", -105f, d.GoldNumbers, on => PlayerProfile.Data.GoldNumbers = on);
+
             SmallButton(p, "Apagar progresso", Red, new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(420f, 80f), OnReset, out _resetLabel);
-            var v = Label(p, "Versão " + Application.version, 24, new Color(1f, 1f, 1f, 0.6f), new Vector2(0f, -310f), new Vector2(600f, 40f));
-            v.alignment = TextAlignmentOptions.Center;
+            if (!string.IsNullOrEmpty(GameLinks.PrivacyPolicyUrl))   // sem URL, o botão não aparece (preencher antes do AAB)
+                SmallButton(p, "Política de privacidade", WoodDark, new Vector2(0.5f, 0f), new Vector2(-215f, 30f), new Vector2(380f, 64f), OpenPrivacyPolicy, out _);
+            var ver = Label(p, "Versão " + Application.version, 24, new Color(1f, 1f, 1f, 0.6f), new Vector2(215f, -438f), new Vector2(380f, 40f));
+            ver.alignment = TextAlignmentOptions.Center;
         }
 
         static readonly string[] QualityKeys = { "Low", "Medium", "High" };
@@ -558,6 +613,23 @@ namespace ChronoDefense.UI
             for (int i = 0; i < names.Length; i++)
                 if (names[i].IndexOf(key, StringComparison.OrdinalIgnoreCase) >= 0) return i;
             return fallback < names.Length ? fallback : -1;
+        }
+
+        /// <summary>Linha "Ligado / Desligado" das Configurações (y = centro, em relação ao centro do painel).</summary>
+        void ToggleRow(RectTransform panel, string label, float y, bool value, System.Action<bool> set)
+        {
+            Label(panel, label, 32, Color.white, new Vector2(-230f, y), new Vector2(360f, 50f)).alignment = TextAlignmentOptions.Left;
+            for (int i = 0; i < 2; i++)
+            {
+                bool on = i == 0;
+                SmallButton(panel, on ? "Ligado" : "Desligado", value == on ? Green : WoodLight, new Vector2(0.5f, 0.5f),
+                            new Vector2(20f + i * 160f, y), new Vector2(150f, 64f), () =>
+                {
+                    set(on);
+                    PlayerProfile.Save();
+                    OpenSettings();
+                }, out _);
+            }
         }
 
         void SliderRow(RectTransform panel, string label, float y, float value, UnityAction<float> onChange)
@@ -597,12 +669,23 @@ namespace ChronoDefense.UI
             s.onValueChanged.AddListener(onChange);
         }
 
+        /// <summary>Abre a política de privacidade hospedada (GameLinks.PrivacyPolicyUrl; replica/POLITICA_PRIVACIDADE.md).</summary>
+        static void OpenPrivacyPolicy()
+        {
+            if (string.IsNullOrEmpty(GameLinks.PrivacyPolicyUrl))
+            {
+                Debug.LogWarning("[Menu] " + Loc.Tr("Link da política ainda não configurado") + " (GameLinks.PrivacyPolicyUrl)");
+                return;
+            }
+            Application.OpenURL(GameLinks.PrivacyPolicyUrl);
+        }
+
         void OnReset()
         {
             if (_resetArmedUntil <= 0f)
             {
                 _resetArmedUntil = Time.unscaledTime + 3f;
-                if (_resetLabel != null) _resetLabel.text = "Toque de novo para confirmar";
+                if (_resetLabel != null) _resetLabel.text = Loc.Tr("Toque de novo para confirmar");
                 return;
             }
             _resetArmedUntil = 0f;
@@ -611,77 +694,232 @@ namespace ChronoDefense.UI
             CloseModal();
         }
 
-        // ================================================================== Salão dos Heróis
+        // ================================================================== Salão dos Heróis (tela cheia, 07/12)
+        // Esquerda: lista de heróis por era. Direita: o herói escolhido na lista em 3D animado (mesma câmera da praça),
+        // com nome, história, papel em combate e o botão de escolher / liberar com Gemas. "Voltar" retorna à praça.
+        int _heroConfirm;          // herói tocado uma vez para comprar com Gemas (o segundo toque confirma)
+        int _hallPreview;          // herói mostrado à direita
+        RectTransform _hall, _hallList, _hallDetail;
+        HubHeroView _hallView;
+        HeroDataSO _hallViewHero;
+
         public void OpenHeroes()
         {
-            var p = OpenModal("Salão dos Heróis");
-            var content = Scroll(p, 110f, 30f, out _);
-            float y = 12f;
+            CloseModal();
+            if (_hall != null) Destroy(_hall.gameObject);
+            _hallPreview = PlayerProfile.Data.SelectedHero;
+            _heroConfirm = 0;
+            SetVisible(false);   // esconde a praça (e o herói dela), como o JOGAR faz com o mapa da saga
+
+            _hall = Rect("HeroHall", _root, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f));
+            Stretch(_hall);
+            Img(_hall, WoodDark);
+            var glow = Rect("Stage", _hall, new Vector2(1f, 0.5f), new Vector2(-40f, 40f), new Vector2(1000f, 980f), new Vector2(1f, 0.5f));
+            var gi = Img(glow, new Color32(110, 72, 38, 255));
+            gi.sprite = _rounded;
+            gi.type = Image.Type.Sliced;
+
+            var title = Label(_hall, "Salão dos Heróis", 56, Gold, Vector2.zero, new Vector2(900f, 80f));
+            Place(title.rectTransform, new Vector2(240f, -18f));
+            title.rectTransform.anchorMin = title.rectTransform.anchorMax = new Vector2(0f, 1f);
+            title.alignment = TextAlignmentOptions.Left;
+            SmallButton(_hall, "‹ Voltar", Red, new Vector2(0f, 1f), new Vector2(24f, -20f), new Vector2(190f, 76f), CloseHall, out _);
+
+            // lista (coluna da esquerda)
+            var listPanel = Rect("List", _hall, new Vector2(0f, 0.5f), new Vector2(24f, -40f), new Vector2(820f, 940f), new Vector2(0f, 0.5f));
+            var lp = Img(listPanel, Wood);
+            lp.sprite = _rounded;
+            lp.type = Image.Type.Sliced;
+            _hallList = Scroll(listPanel, 16f, 16f, out _);
+
+            _hallDetail = Rect("Detail", _hall, new Vector2(1f, 0.5f), new Vector2(-40f, 40f), new Vector2(1000f, 980f), new Vector2(1f, 0.5f));
+            BuildHallList();
+            ShowHallHero(_hallPreview);
+        }
+
+        void CloseHall()
+        {
+            if (_hallView != null) Destroy(_hallView.gameObject);
+            _hallView = null;
+            _hallViewHero = null;
+            if (_hall != null) Destroy(_hall.gameObject);
+            _hall = null;
+            SetVisible(true);
+        }
+
+        void BuildHallList()
+        {
+            for (int i = _hallList.childCount - 1; i >= 0; i--) Destroy(_hallList.GetChild(i).gameObject);
+            float y = 10f;
             for (int era = 1; era <= 5; era++)
             {
-                var h = Label(content, "Era " + era + " · " + EraNames[era], 34, Gold, Vector2.zero, new Vector2(900f, 50f));
+                var h = Label(_hallList, "Era " + era + " · " + EraNames[era], 32, Gold, Vector2.zero, new Vector2(740f, 46f));
                 var hr = h.rectTransform;
                 hr.anchorMin = hr.anchorMax = hr.pivot = new Vector2(0f, 1f);
-                hr.anchoredPosition = new Vector2(20f, -y);
+                hr.anchoredPosition = new Vector2(16f, -y);
                 h.alignment = TextAlignmentOptions.Left;
-                y += 58f;
+                y += 52f;
                 int col = 0;
                 foreach (HeroInfo hero in HeroRoster.All)
                 {
                     if (hero.Era != era) continue;
-                    HeroCard(content, hero, col, y);
+                    HallCard(hero, col, y);
                     col++;
-                    if (col == 3) { col = 0; y += 178f; }
+                    if (col == 2) { col = 0; y += 132f; }
                 }
-                if (col != 0) y += 178f;
-                y += 10f;
+                if (col != 0) y += 132f;
+                y += 8f;
             }
-            SetContentHeight(content, y);
+            SetContentHeight(_hallList, y);
         }
 
-        void HeroCard(RectTransform content, HeroInfo hero, int col, float y)
+        void HallCard(HeroInfo hero, int col, float y)
         {
             bool unlocked = PlayerProfile.IsHeroUnlocked(hero.Id);
             bool selected = unlocked && PlayerProfile.Data.SelectedHero == hero.Id;
-            var r = Rect("Hero" + hero.Id, content, new Vector2(0f, 1f), new Vector2(20f + col * 368f, -y), new Vector2(352f, 164f), new Vector2(0f, 1f));
+            bool preview = _hallPreview == hero.Id;
+            var r = Rect("Hero" + hero.Id, _hallList, new Vector2(0f, 1f), new Vector2(12f + col * 376f, -y), new Vector2(364f, 122f), new Vector2(0f, 1f));
             var img = Img(r, selected ? Chosen : unlocked ? WoodLight : Locked);
             img.sprite = _rounded;
             img.type = Image.Type.Sliced;
-            if (selected)
+            if (preview)
             {
                 var o = r.gameObject.AddComponent<Outline>();
                 o.effectColor = Gold;
                 o.effectDistance = new Vector2(4f, -4f);
             }
-            // retrato: inicial do nome num círculo (os retratos 3D só existem dentro da partida)
-            var face = Rect("Face", r, new Vector2(0f, 0.5f), new Vector2(14f, 0f), new Vector2(110f, 110f), new Vector2(0f, 0.5f));
+            var face = Rect("Face", r, new Vector2(0f, 0.5f), new Vector2(10f, 0f), new Vector2(100f, 100f), new Vector2(0f, 0.5f));
             var fi = Img(face, unlocked ? new Color32(240, 210, 150, 255) : new Color32(35, 30, 25, 255));
             fi.sprite = _rounded;
             fi.type = Image.Type.Sliced;
-            if (unlocked)
-            {
-                // retrato desenhado (cores e chapéu da Bíblia §5) até cada herói ganhar modelo 3D
-                var photo = Rect("Photo", face, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(98f, 98f), new Vector2(0.5f, 0.5f));
-                photo.gameObject.AddComponent<RawImage>().texture = ArtLibrary.MenuPortrait(hero.Id);
-            }
-            else Label(face, "?", 64, Muted, Vector2.zero, new Vector2(110f, 110f)).alignment = TextAlignmentOptions.Center;
+            var photo = Rect("Photo", face, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(92f, 92f), new Vector2(0.5f, 0.5f));
+            var raw = photo.gameObject.AddComponent<RawImage>();
+            raw.texture = ArtLibrary.MenuPortrait(hero.Id);
+            raw.color = unlocked ? Color.white : new Color(0.25f, 0.22f, 0.2f, 1f);   // trancado: silhueta escura
+            var name = Label(r, hero.Name, 28, unlocked ? Color.white : Muted, Vector2.zero, new Vector2(236f, 40f));
+            Place(name.rectTransform, new Vector2(120f, -14f));
+            name.alignment = TextAlignmentOptions.Left;
+            name.enableAutoSizing = true;
+            name.fontSizeMin = 18f;
+            name.fontSizeMax = 28f;
+            string status = selected ? "Escolhido" : unlocked ? "Liberado" : PlayerProfile.CanBuyHero(hero) ? StoreRules.HeroGemPrice + " Gemas" : "Fase " + hero.RescueLevel;
+            var st = Label(r, status, 20, selected ? Gold : unlocked ? new Color(1f, 0.92f, 0.75f) : Muted, Vector2.zero, new Vector2(236f, 30f));
+            Place(st.rectTransform, new Vector2(120f, -70f));
+            st.alignment = TextAlignmentOptions.Left;
+            var b = r.gameObject.AddComponent<Button>();
+            b.targetGraphic = img;
+            int id = hero.Id;
+            b.onClick.AddListener(() => { if (_hallPreview == id) return; _heroConfirm = 0; ShowHallHero(id); BuildHallList(); });
+            b.onClick.AddListener(GameAudio.Click);
+        }
 
-            var name = Label(r, hero.Name, 30, unlocked ? Color.white : Muted, Vector2.zero, new Vector2(210f, 40f));
-            Place(name.rectTransform, new Vector2(136f, -18f));
-            var title = Label(r, hero.Title, 20, unlocked ? new Color(1f, 0.92f, 0.75f) : Muted, Vector2.zero, new Vector2(210f, 50f));
-            Place(title.rectTransform, new Vector2(136f, -56f));
-            title.textWrappingMode = TextWrappingModes.Normal;
-            string status = selected ? "Escolhido" : unlocked ? "Toque para escolher" : "Resgate na fase " + hero.RescueLevel;
-            var st = Label(r, status, 20, selected ? Gold : unlocked ? Color.white : Muted, Vector2.zero, new Vector2(210f, 34f));
-            Place(st.rectTransform, new Vector2(136f, -118f));
+        void ShowHallHero(int id)
+        {
+            _hallPreview = id;
+            HeroInfo hero = HeroRoster.Get(id);
+            for (int i = _hallDetail.childCount - 1; i >= 0; i--) Destroy(_hallDetail.GetChild(i).gameObject);
+            if (hero == null) return;
+            bool unlocked = PlayerProfile.IsHeroUnlocked(hero.Id);
+            bool selected = unlocked && PlayerProfile.Data.SelectedHero == hero.Id;
 
-            if (unlocked && !selected)
+            // 3D animado (só heróis com modelo); sem modelo: o retrato grande
+            HeroDataSO data = HeroLookup != null ? HeroLookup(id) : null;
+            bool has3D = data != null && data.Id == id && data.ViewPrefab != null && data.ViewPrefab.RuntimeKeyIsValid();
+            var stage = Rect("View", _hallDetail, new Vector2(0f, 0.5f), new Vector2(20f, 60f), new Vector2(460f, 640f), new Vector2(0f, 0.5f));
+            if (has3D)
             {
-                var b = r.gameObject.AddComponent<Button>();
-                b.targetGraphic = img;
-                int id = hero.Id;
-                b.onClick.AddListener(() => { PlayerProfile.SelectHero(id); OpenHeroes(); });
+                if (_hallViewHero != data)
+                {
+                    if (_hallView != null) Destroy(_hallView.gameObject);
+                    var go = new GameObject("HallHero");
+                    go.transform.SetParent(transform, false);
+                    _hallView = go.AddComponent<HubHeroView>();
+                    _hallView.Begin(data);
+                    _hallViewHero = data;
+                }
+                var raw = stage.gameObject.AddComponent<RawImage>();
+                raw.texture = _hallView.Texture;
+                raw.color = unlocked ? Color.white : new Color(0.15f, 0.12f, 0.1f, 1f);   // trancado: silhueta
+                var fit = stage.gameObject.AddComponent<AspectRatioFitter>();
+                fit.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+                fit.aspectRatio = 640f / 900f;
+                var poke = stage.gameObject.AddComponent<Button>();   // tocar: ele ataca
+                poke.targetGraphic = raw;
+                poke.transition = Selectable.Transition.None;
+                HubHeroView v = _hallView;
+                poke.onClick.AddListener(() => { if (v != null) v.Poke(); });
             }
+            else
+            {
+                if (_hallView != null) Destroy(_hallView.gameObject);
+                _hallView = null;
+                _hallViewHero = null;
+                var pic = Rect("Portrait", stage, new Vector2(0.5f, 0.5f), new Vector2(0f, 60f), new Vector2(360f, 360f), new Vector2(0.5f, 0.5f));
+                var raw = pic.gameObject.AddComponent<RawImage>();
+                raw.texture = ArtLibrary.MenuPortrait(id);
+                raw.color = unlocked ? Color.white : new Color(0.25f, 0.22f, 0.2f, 1f);
+                Label(stage, "Modelo 3D em breve", 26, Muted, new Vector2(0f, -170f), new Vector2(440f, 40f));
+            }
+
+            // texto à direita do herói (rolável: história, habilidade e níveis)
+            var infoPanel = Rect("Info", _hallDetail, new Vector2(1f, 0.5f), new Vector2(-24f, 40f), new Vector2(500f, 780f), new Vector2(1f, 0.5f));
+            var info = Scroll(infoPanel, 0f, 0f, out _);
+            float y = 6f;
+            TMP_Text Line(string text, float size, Color color, float height, bool wrap = false)
+            {
+                var t = Label(info, text, size, color, Vector2.zero, new Vector2(440f, height));
+                var rt = t.rectTransform;
+                rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
+                rt.anchoredPosition = new Vector2(8f, -y);
+                t.alignment = TextAlignmentOptions.TopLeft;
+                if (wrap)
+                {
+                    t.textWrappingMode = TextWrappingModes.Normal;
+                    t.richText = true;
+                    height = t.GetPreferredValues(t.text, 440f, 0f).y + 8f;   // altura do texto quebrado em linhas
+                    rt.sizeDelta = new Vector2(440f, height);
+                }
+                y += height;
+                return t;
+            }
+            Line(hero.Name, 54, Color.white, 70f);
+            Line(hero.Title, 30, new Color(1f, 0.92f, 0.75f), 48f, true);
+            Line("Era " + hero.Era + " · " + EraNames[hero.Era], 24, Gold, 38f);
+            if (!string.IsNullOrEmpty(hero.RealName)) Line(hero.RealName, 24, new Color(0.85f, 0.85f, 0.85f), 38f, true);
+            y += 10f;
+            if (!string.IsNullOrEmpty(hero.Role)) { Line("Em combate", 26, Gold, 36f); Line(hero.Role, 23, Color.white, 30f, true); y += 8f; }
+            Line("Habilidade: " + HeroTexts.SkillName(id), 26, Gold, 36f, true);
+            Line(HeroTexts.SkillDescription(data != null && data.Id == id ? data : null), 22, Color.white, 30f, true);
+            y += 8f;
+            Line("Níveis", 26, Gold, 36f);
+            Line(HeroTexts.Levels(id), 22, Color.white, 30f, true);
+            y += 8f;
+            if (!string.IsNullOrEmpty(hero.Context)) { Line("História", 26, Gold, 36f); Line(hero.Context, 22, new Color(0.9f, 0.9f, 0.9f), 30f, true); }
+            SetContentHeight(info, y + 10f);
+
+            // ação
+            var at = new Vector2(-24f, -400f);
+            if (selected)
+                SmallButton(_hallDetail, "Escolhido", Chosen, new Vector2(1f, 0.5f), at, new Vector2(480f, 90f), null, out _);
+            else if (unlocked)
+                SmallButton(_hallDetail, "Escolher", Green, new Vector2(1f, 0.5f), at, new Vector2(480f, 90f),
+                    () => { PlayerProfile.SelectHero(id); ShowHallHero(id); BuildHallList(); }, out _);
+            else if (PlayerProfile.CanBuyHero(hero))
+            {
+                int missing = StoreRules.HeroGemPrice - PlayerProfile.Data.Gems;
+                string label = missing > 0 ? "Faltam " + missing + " Gemas"
+                    : _heroConfirm == id ? "Toque de novo para liberar" : "Liberar agora · " + StoreRules.HeroGemPrice + " Gemas";
+                SmallButton(_hallDetail, label, missing > 0 ? Disabled : new Color32(150, 80, 200, 255), new Vector2(1f, 0.5f), at, new Vector2(480f, 90f), () =>
+                {
+                    if (_heroConfirm == id && PlayerProfile.TryBuyHero(hero)) { _heroConfirm = 0; PlayerProfile.SelectHero(id); }
+                    else if (PlayerProfile.Data.Gems >= StoreRules.HeroGemPrice) _heroConfirm = id;
+                    ShowHallHero(id);
+                    BuildHallList();
+                }, out _);
+                Label(_hallDetail, "Ou de graça: resgate na fase " + hero.RescueLevel, 22, new Color(0.85f, 0.85f, 0.85f), new Vector2(230f, -470f), new Vector2(480f, 36f));
+            }
+            else
+                SmallButton(_hallDetail, "Resgate na fase " + hero.RescueLevel, Disabled, new Vector2(1f, 0.5f), at, new Vector2(480f, 90f), null, out _);
         }
 
         static void Place(RectTransform r, Vector2 topLeft)
@@ -751,7 +989,7 @@ namespace ChronoDefense.UI
                     c.rectTransform.anchoredPosition = new Vector2(-24f, 0f);
                     c.alignment = TextAlignmentOptions.Right;
                 }
-                else if (item.PriceGems > 0 || item.PriceGold > 0)
+                else if (ShopCatalog.CosmeticsReady && (item.PriceGems > 0 || item.PriceGold > 0))
                 {
                     bool gems = item.PriceGems > 0;
                     int price = gems ? item.PriceGems : item.PriceGold;
@@ -762,7 +1000,8 @@ namespace ChronoDefense.UI
                 }
                 else
                 {
-                    var b = SmallButton(r, it.RealPrice + " · em breve", Disabled,
+                    string price = it.RealPrice.Length > 0 ? it.RealPrice : it.PriceGems > 0 ? it.PriceGems + " Gemas" : it.PriceGold + " Ouro";
+                    var b = SmallButton(r, price + " · em breve", Disabled,
                         new Vector2(1f, 0.5f), new Vector2(-24f, 0f), new Vector2(280f, 72f), () => { if (ShopCatalog.Backend.Available) ShopCatalog.Backend.Purchase(it); }, out _);
                     b.interactable = ShopCatalog.Backend.Available;
                 }
@@ -817,7 +1056,7 @@ namespace ChronoDefense.UI
                                           () => { if (PlayerProfile.TryBuyKnowledge(node)) OpenKnowledge(); }, out TMP_Text bt);
                     bt.fontSize = 22;
                     buy.interactable = can;
-                    y -= 118f;
+                    y -= 104f;   // 6 nós na Tribo cabem no painel de 900 (antes o último saía 44 px — QA 03/12)
                 }
             }
 
@@ -1036,7 +1275,7 @@ namespace ChronoDefense.UI
             var r = Rect("Text", parent, new Vector2(0.5f, 0.5f), pos, box, new Vector2(0.5f, 0.5f));
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             if (_font != null) t.font = _font;
-            t.text = text;
+            t.text = Loc.TrAll(text);
             t.fontSize = size;
             t.fontStyle = FontStyles.Bold;
             t.color = color;

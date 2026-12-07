@@ -82,7 +82,7 @@ namespace ChronoDefense.Data
             new KnowledgeNode("tribo_coleta", KnowledgeBranch.Tribe, "Coleta", "Começa cada partida com +60 de ouro.", 1, null, KnowledgeEffect.StartGold, 60f),
             new KnowledgeNode("tribo_troca", KnowledgeBranch.Tribe, "Troca Justa", "Vender devolve +5% (75% no total).", 1, "tribo_coleta", KnowledgeEffect.SellBonus, 0.05f),
             new KnowledgeNode("tribo_palicada", KnowledgeBranch.Tribe, "Paliçada", "+3 vidas por partida (menos no Impossível).", 2, "tribo_coleta", KnowledgeEffect.ExtraLives, 3f),
-            new KnowledgeNode("tribo_escudos", KnowledgeBranch.Tribe, "Escudos de Couro", "Soldados do Guardião causam +8% de dano.", 2, "tribo_palicada", KnowledgeEffect.DamageGuard, 0.08f),
+            new KnowledgeNode("tribo_escudos", KnowledgeBranch.Tribe, "Escudos de Couro", "Guerreiros do Acampamento causam +8% de dano.", 2, "tribo_palicada", KnowledgeEffect.DamageGuard, 0.08f),
             new KnowledgeNode("tribo_mercado", KnowledgeBranch.Tribe, "Mercado", "+10% de ouro no fim de cada onda.", 2, "tribo_troca", KnowledgeEffect.WaveGold, 0.10f),
             new KnowledgeNode("tribo_artesaos", KnowledgeBranch.Tribe, "Artesãos", "Campeões, heróis e melhorias 3% mais baratos.", 3, "tribo_mercado", KnowledgeEffect.PriceDiscount, 0.03f),
         };

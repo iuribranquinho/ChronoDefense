@@ -14,11 +14,15 @@ namespace ChronoDefense.UI
         const float DustTime = 0.55f, RingTime = 0.35f;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         static readonly Color StoneRing = new Color(1f, 0.92f, 0.75f), OrbRing = new Color(0.35f, 0.85f, 1f);
+        static readonly Color GoldRing = new Color(1.6f, 1.15f, 0.3f);   // subida de nível do herói (HDR: brilha mais)
+        const float GoldTime = 0.9f;
+        static readonly Color SlashRing = new Color(1.3f, 1.2f, 0.8f);   // cor de palha (foice de sílex da Gara)
 
         readonly Transform[] _dust = new Transform[Slots], _ring = new Transform[Slots];
         readonly MeshRenderer[] _dustR = new MeshRenderer[Slots], _ringR = new MeshRenderer[Slots];
         readonly float[] _t = new float[Slots], _radius = new float[Slots];
         readonly bool[] _stone = new bool[Slots];
+        readonly float[] _ringTime = new float[Slots];
         readonly MaterialPropertyBlock _mpb = new MaterialPropertyBlock();
         int _next;
 
@@ -65,6 +69,33 @@ namespace ChronoDefense.UI
             _mpb.SetColor(BaseColor, stone ? StoneRing : OrbRing);
             _ringR[i].SetPropertyBlock(_mpb);
             _ringR[i].enabled = true;
+            _ringTime[i] = RingTime;
+            Update(0f);
+        }
+
+        /// <summary>Golpe corpo a corpo (Gara): anel claro, curto e rápido no alvo, do tamanho do arco do golpe.</summary>
+        public void PlaySlash(Vector3 at, float radius)
+        {
+            Play(-1, at, 0f);
+            int i = (_next + Slots - 1) % Slots;
+            _radius[i] = Mathf.Max(0.5f, radius);
+            _ringTime[i] = 0.18f;
+            _mpb.Clear();
+            _mpb.SetColor(BaseColor, SlashRing);
+            _ringR[i].SetPropertyBlock(_mpb);
+            Update(0f);
+        }
+
+        /// <summary>Brilho dourado ao subir de nível: anel largo que abre devagar em volta do herói.</summary>
+        public void PlayLevelUp(Vector3 at)
+        {
+            Play(-1, at, 0f);
+            int i = (_next + Slots - 1) % Slots;
+            _radius[i] = 1.6f;
+            _ringTime[i] = GoldTime;
+            _mpb.Clear();
+            _mpb.SetColor(BaseColor, GoldRing);
+            _ringR[i].SetPropertyBlock(_mpb);
             Update(0f);
         }
 
@@ -77,7 +108,7 @@ namespace ChronoDefense.UI
                 float t = _t[i], r = _radius[i];
 
                 // anel: abre rápido até a borda exata da área e some
-                float ur = t / RingTime;
+                float ur = t / _ringTime[i];
                 if (ur >= 1f) _ringR[i].enabled = false;
                 else
                 {

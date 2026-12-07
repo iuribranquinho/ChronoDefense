@@ -1,4 +1,5 @@
-// Contador de FPS no canto superior esquerdo, só em builds de teste (Development) no aparelho.
+// Contador de FPS no canto superior esquerdo, só em builds de teste no aparelho: Development, ou o APK release de
+// medição (define CHRONO_FPS, passado pelo AndroidBuild). A build de loja (AAB) não tem nenhum dos dois.
 // Média de 0,5 s e o pior quadro do período. Zero-GC: TMP SetText com números, sem strings novas.
 using TMPro;
 using UnityEngine;
@@ -16,7 +17,11 @@ namespace ChronoDefense.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
-            if (!Debug.isDebugBuild || Application.isEditor) return;
+            if (Application.isEditor) return;
+#if !CHRONO_FPS
+            // Release (AAB de loja): nunca mostra. CHRONO_FPS só entra no "APK release (medir desempenho real)".
+            if (!Debug.isDebugBuild) return;
+#endif
             var go = new GameObject("FpsOverlay");
             DontDestroyOnLoad(go);
             go.AddComponent<FpsOverlay>();

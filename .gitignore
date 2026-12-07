@@ -68,6 +68,12 @@ desktop.ini
 *.pem
 *.key
 
+# ---- Assinatura Android (keystore de upload e senhas) — NUNCA sobem; guardar backup fora do PC
+/[Kk]eystore/
+*.keystore
+*.jks
+keystore.properties
+
 # ---- Pipeline de arte (Tools/): só os scripts e a documentação sobem
 Tools/__pycache__/
 Tools/**/__pycache__/
@@ -84,6 +90,9 @@ Tools/tripo/relatorio_tripo.json
 
 # Originais dos modelos 3D com texturas 2048 (backup da redução para 1024, 27/11)
 /Backup_Modelos_2048/
+
+# Vídeos gravados para divulgação (pesados; as capturas da loja em Marketing/Loja sobem)
+/Marketing/Gravacoes/
 
 # Temporários locais (bridge do Claude, capturas do Profiler)
 /.utmp/

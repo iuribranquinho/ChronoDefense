@@ -19,6 +19,8 @@ namespace ChronoDefense.Core
         public int Gold, Lives, LivesLost, Continues;
         public bool FreePlay;
         public string QuestId = "";   // missão com história em jogo ("" = partida normal)
+        public string DailyKey = "";  // Desafio do Dia em jogo ("" = não é o desafio) — QA 03/12
+        public int Ticks;             // tempo de jogo já corrido (recorde de tempo continua certo) — QA 03/12
         public List<SavedUnit> Units = new List<SavedUnit>();
         public int[] HeroXp = new int[0];
         public long SavedAtUtcTicks;

@@ -35,6 +35,12 @@ namespace ChronoDefense.UI
             _anim.applyRootMotion = false;   // quem anda pelo mapa é a simulação
         }
 
+        /// <summary>
+        /// Torre vendida e o mesmo modelo reaproveitado (estoque do LevelRenderer): ao religar, o Animator volta para
+        /// Idle, então o estado guardado também volta (senão um Victory/Move antigo impedia o próximo Show).
+        /// </summary>
+        void OnEnable() => _current = HeroPose.Idle;
+
         void Start()
         {
             // monta os adereços com o corpo já na pose de Idle (no T-pose a lança ficaria deitada)

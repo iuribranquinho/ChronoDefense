@@ -129,6 +129,12 @@ MonoBehaviour:
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0
     m_FolderGuid: 
+  - m_GUID: c34d77338ec63274abeb09e04a7254cc
+    m_Address: TWR_E1_ClanCamp
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
   - m_GUID: c4581566dec87a3408a640e9be50f8dd
     m_Address: TWR_E1_Hunter
     m_ReadOnly: 0
@@ -149,6 +155,12 @@ MonoBehaviour:
     m_FolderGuid: 
   - m_GUID: fe986e3ea7d32334c8cbbf19017f2fa2
     m_Address: TWR_E1_Launcher
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+    m_FolderGuid: 
+  - m_GUID: ffd8f5c6cc9703643ab41154b242b83b
+    m_Address: BOS_040_WoollyRhino
     m_ReadOnly: 0
     m_SerializedLabels: []
     FlaggedDuringContentUpdateRestriction: 0

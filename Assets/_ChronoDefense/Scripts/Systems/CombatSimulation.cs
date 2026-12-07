@@ -100,6 +100,10 @@ namespace ChronoDefense.Systems
 
         /// <summary>Nível (1..20) e XP de cada herói do loadout nesta partida (estilo BTD6).</summary>
         public int[] HeroLevel { get; private set; }
+        /// <summary>Tambores da Tribo (Krog nível 15+ em campo, numa fase da era dele): campeões atacam 30% mais rápido.</summary>
+        public bool EraHaste { get; private set; }
+        // Auras de nível 15 dos heróis (HeroMilestones): multiplicadores para os campeões, só da era da fase
+        float _auraHaste = 1f, _auraDamage = 1f, _auraRange = 1f;
         public int[] HeroXp { get; private set; }
 
         // Foto do começo da onda atual, para a partida salva (preenchida sem alocar em StartNextWave)
@@ -108,6 +112,7 @@ namespace ChronoDefense.Systems
         int[] _snapSpent, _snapHeroXp;
         int _snapGold, _snapLives, _snapLivesLost, _snapWave, _snapContinues;
         bool _snapValid, _snapFreePlay;
+        int _snapTicks;
         public bool AutoStartWaves = true;
 
         // ---- catálogos (somente leitura)
@@ -133,6 +138,8 @@ namespace ChronoDefense.Systems
         struct SpawnEvent { public float Time; public int Type; }
         SpawnEvent[] _spawns;
         int[] _waveFirst, _waveEnd;
+        int[] _waveUnits;        // inimigos da onda (com filhotes e convocações): divide o XP de abate
+        float[] _heroXpCarry;    // XP fracionado de abates ainda não entregue
         int _cursor;
         float _waveTime;
 
@@ -160,6 +167,8 @@ namespace ChronoDefense.Systems
             Level = level;
             GlobalLevel = level.GlobalIndex;
             Era = BalanceFormulas.EraOf(GlobalLevel);
+            EraHaste = false;
+            _auraHaste = _auraDamage = _auraRange = 1f;
             EraPower = BalanceFormulas.EraPower(Era);
             MaxTier = BalanceFormulas.MaxTierForLevel(GlobalLevel);
             TowerDefs = towerDefs;
@@ -209,6 +218,7 @@ namespace ChronoDefense.Systems
             HeroCooldown = new float[Loadout.Length];
             HeroLevel = new int[Loadout.Length];
             HeroXp = new int[Loadout.Length];
+            _heroXpCarry = new float[Loadout.Length];
             for (int i = 0; i < HeroLevel.Length; i++)
             {
                 HeroXp[i] = HeroLeveling.CumulativeXp(1 + math.max(0, Knowledge.HeroStartLevels));   // Lenda Viva
@@ -273,6 +283,7 @@ namespace ChronoDefense.Systems
             WaveCount = level.Waves != null ? level.Waves.Length : 0;
             _waveFirst = new int[WaveCount];
             _waveEnd = new int[WaveCount];
+            _waveUnits = new int[WaveCount];
             peak = 1;
             int summons = 0;
             if (level.Boss != null && level.Boss.Phases != null)
@@ -296,6 +307,7 @@ namespace ChronoDefense.Systems
                 }
                 spawns.Sort(start, spawns.Count - start, SpawnComparer.Instance);
                 _waveEnd[w] = spawns.Count;
+                _waveUnits[w] = units;
                 peak = Math.Max(peak, units);   // limite superior da concorrência (GDD §3.4)
             }
             _spawns = spawns.ToArray();
@@ -314,6 +326,7 @@ namespace ChronoDefense.Systems
         {
             if (Phase == SimPhase.Won || Phase == SimPhase.Lost || Phase == SimPhase.Loading) return;
             TickCount++;
+            RefreshEraAuras();
 
             // 1. Fase e spawn
             if (Phase == SimPhase.Building || Phase == SimPhase.Intermission)
@@ -415,6 +428,12 @@ namespace ChronoDefense.Systems
                 _bossSerial = _serial;
                 _torchTimer = BossTorchInterval();
                 BossHpFraction = 1f;
+                // Modo Livre repete o chefe: as fases dele (invocar, escudo, ações periódicas) recomeçam (QA 03/12)
+                for (int i = 0; i < _bossPhaseFired.Length; i++)
+                {
+                    _bossPhaseFired[i] = false;
+                    _bossPhaseTimer[i] = _boss.Phases[i].Interval;
+                }
                 Events.Push(GameEventType.BossSpawned, idx, type, at, hp);
             }
             return idx;
@@ -430,6 +449,7 @@ namespace ChronoDefense.Systems
                 {
                     Gold += c.Gold;
                     Events.Push(GameEventType.Kill, i, c.TypeIndex, c.Pos, c.Gold);
+                    if (c.HeroHits != 0) GiveKillXp(c);
                     if (c.IsBoss != 0) OnBossDefeated(c);
                     Creeps.Return(i);
                     SpawnChildren(c);
@@ -478,7 +498,7 @@ namespace ChronoDefense.Systems
             Gold += bonus;
             Events.Push(GameEventType.WaveCleared, WaveNumber, 0, _corePos, bonus);
             for (int h = 0; h < HeroUnit.Length; h++)
-                if (HeroUnit[h] >= 0) GainHeroXp(h, HeroLeveling.WaveXp(WaveNumber));
+                if (HeroUnit[h] >= 0) GainHeroXp(h, HeroLeveling.WaveEndXp(WaveNumber));   // presença (o resto veio dos abates)
             if (!FreePlay && WaveNumber >= WaveCount)
             {
                 Phase = SimPhase.Won;
@@ -493,7 +513,15 @@ namespace ChronoDefense.Systems
         }
 
         /// <summary>Onda (1-based, pode passar de WaveCount no Modo Livre) → índice da onda configurada.</summary>
-        int WaveIndex(int waveNumber) => WaveCount > 0 ? (waveNumber - 1) % WaveCount : 0;
+        /// Modo Livre (06/12): depois da última onda, repete só o quarto final da fase (as ondas mais fortes), em
+        /// ciclo, com a vida crescendo pelo número da onda. Antes voltava à onda 1 e parecia que a fase recomeçava.
+        int WaveIndex(int waveNumber)
+        {
+            if (WaveCount <= 0) return 0;
+            if (waveNumber <= WaveCount) return math.max(0, waveNumber - 1);
+            int tail = math.max(1, WaveCount / 4);
+            return WaveCount - tail + (waveNumber - WaveCount - 1) % tail;
+        }
 
         // =====================================================================================
         // Chefe (GDD §9.2)
@@ -642,8 +670,8 @@ namespace ChronoDefense.Systems
         {
             if (Phase != SimPhase.Building && Phase != SimPhase.Intermission) return false;
             if (WaveCount == 0 || (WaveNumber >= WaveCount && !FreePlay)) return false;
+            TakeSnapshot();   // antes do bônus: salvar/continuar não pode repetir o bônus de adiantar (QA 03/12)
             if (early) Gold += EarlyCallBonus;   // GDD §8.5
-            TakeSnapshot();
             WaveNumber++;
             _cursor = _waveFirst[WaveIndex(WaveNumber)];
             _waveTime = 0f;
@@ -899,7 +927,8 @@ namespace ChronoDefense.Systems
             UpgradeState u = Upgrades[slot];
             t.Archetype = (byte)def.Archetype;
             t.Interval = math.max(0.05f, def.GetStat(StatId.Interval, def.Interval, u));
-            t.Range = def.GetStat(StatId.Range, def.Range, u) * Knowledge.RangeFor(def.Archetype);
+            t.Interval /= _auraHaste;   // aura de herói (ex.: Tambores da Tribo do Krog)
+            t.Range = def.GetStat(StatId.Range, def.Range, u) * Knowledge.RangeFor(def.Archetype) * _auraRange;
             t.CritChance = def.GetStat(StatId.CritChance, 0f, u);
             t.HitsFlying = (byte)(def.HitsFlying ? 1 : 0);
             bool camo = def.DetectsCamo;
@@ -929,7 +958,7 @@ namespace ChronoDefense.Systems
                 for (int e = 0; e < fx.Length; e++) ApplyOnHitEffect(ref p, fx[e]);
             }
             t.DetectsCamo = (byte)(camo ? 1 : 0);
-            p.Damage *= Knowledge.DamageFor(def.Archetype);   // Saber Ancestral
+            p.Damage *= Knowledge.DamageFor(def.Archetype) * _auraDamage;   // Saber Ancestral e aura de herói
             t.ProjectileSpeed = ProjectileSpeedFor(def.Archetype);
             t.Payload = p;
             Units[slot] = t;
@@ -973,6 +1002,7 @@ namespace ChronoDefense.Systems
             int count = math.clamp((int)math.round(def.GetStat(StatId.SoldierCount, def.SoldierCount, u)), 1, SoldiersPerGuard);
             float hp = math.max(1f, def.GetStat(StatId.SoldierHp, def.SoldierHp, u)) * EraPower;   // Veteranos / Formação
             float interval = math.max(0.2f, def.GetStat(StatId.Interval, def.SoldierInterval, u)); // Fúria
+            interval /= _auraHaste;   // aura de herói (Tambores da Tribo…)
             for (int k = 0; k < SoldiersPerGuard; k++)
             {
                 ref SoldierState s = ref Soldiers[slot * SoldiersPerGuard + k];
@@ -1228,22 +1258,142 @@ namespace ChronoDefense.Systems
             // Simplificação do MVP: o herói ataca do pedestal tudo o que entra no raio de guarda.
             t.Range = math.max(h.AttackRange, h.GuardRadius) * HeroLeveling.RangeFactor(level);
             t.HitsFlying = (byte)(h.AttackRange >= 3f ? 1 : 0);
-            t.ProjectileSpeed = h.AttackRange >= 3f ? 18f : 0f;
+            bool melee = HeroAttacks.Style(h.Id) == HeroAttackStyle.Melee;   // Gara: corte de foice, sem projétil
+            t.ProjectileSpeed = h.AttackRange >= 3f && !melee ? 18f : 0f;
             t.Archetype = (byte)(HeroVisualBase + t.DefIndex);   // o projétil sabe qual herói o atirou (lança 3D do Krog)
             HitPayload p = default;
             p.DamageType = (byte)h.AttackType;
             p.Damage = h.AttackDamage * EraPower * HeroLeveling.DamageFactor(level);
             p.KnockbackBossMul = 0.25f;
+            p.HeroMark = (byte)(t.DefIndex < 8 ? 1 << t.DefIndex : 0);
+            if (melee) p.Splash = HeroAttacks.MeleeArc;   // o arco do golpe pega quem está colado no alvo
+            // marcos de nível (HeroMilestones): o que o herói ganha nos níveis 3, 7, 10… (auras ficam em RefreshEraAuras)
+            HeroMilestone[] ms = HeroMilestones.For(h.Id);
+            for (int m = 0; m < ms.Length; m++)
+            {
+                HeroMilestone x = ms[m];
+                if (level < x.Level) continue;
+                switch (x.Kind)
+                {
+                    case MilestoneKind.Burn: p.DotDps = p.Damage * x.A; p.DotDuration = x.B; p.DotType = p.DamageType; break;
+                    case MilestoneKind.Slow: p.SlowPct = math.max(p.SlowPct, x.A); p.SlowDuration = math.max(p.SlowDuration, x.B); p.SlowBossMul = 0.5f; break;
+                    case MilestoneKind.Stun: p.StunDuration = math.max(p.StunDuration, x.A); break;
+                    case MilestoneKind.ArmorPierce: p.ArmorIgnore = math.max(p.ArmorIgnore, x.A); break;
+                    case MilestoneKind.Splash: p.Splash = math.max(p.Splash, x.A); break;
+                    case MilestoneKind.Knockback: p.Knockback = math.max(p.Knockback, x.A); break;
+                    case MilestoneKind.Camo: t.DetectsCamo = 1; break;
+                    case MilestoneKind.AttackSpeed: t.Interval = math.max(0.05f, t.Interval / (1f + x.A)); break;
+                    case MilestoneKind.Range: t.Range *= 1f + x.A; break;
+                }
+            }
             t.Payload = p;
             if (p.Damage <= 0f) t.Range = 0f;
             Units[slot] = t;
+        }
+
+        /// <summary>
+        /// Auras de nível 15 (ex.: Tambores da Tribo do Krog): valem enquanto o herói está em campo, no nível, numa fase
+        /// da era dele. Campeões de fases de outras eras nunca recebem. Ao mudar, recalcula os campeões (e soldados).
+        /// </summary>
+        void RefreshEraAuras()
+        {
+            float haste = 1f, damage = 1f, range = 1f;
+            for (int h = 0; h < Loadout.Length; h++)
+            {
+                HeroDataSO hd = Loadout[h];
+                if (HeroUnit[h] < 0 || hd == null || hd.Era != Era) continue;
+                HeroMilestone[] ms = HeroMilestones.For(hd.Id);
+                for (int m = 0; m < ms.Length; m++)
+                {
+                    HeroMilestone x = ms[m];
+                    if (!x.IsAura || HeroLevel[h] < x.Level) continue;
+                    if (x.Kind == MilestoneKind.AuraHaste) haste = math.max(haste, 1f + x.A);
+                    else if (x.Kind == MilestoneKind.AuraDamage) damage = math.max(damage, 1f + x.A);
+                    else range = math.max(range, 1f + x.A);
+                }
+            }
+            if (haste == _auraHaste && damage == _auraDamage && range == _auraRange) return;
+            _auraHaste = haste; _auraDamage = damage; _auraRange = range;
+            EraHaste = haste > 1f;
+            for (int i = 0; i < MaxUnits; i++)
+                if (Units[i].Active != 0 && Units[i].Kind == UnitKind.Tower) RecomputeTower(i);
+        }
+
+        /// <summary>Multiplicadores da habilidade pelos marcos (força e recarga).</summary>
+        void SkillMilestones(int hero, out float power, out float cooldown)
+        {
+            power = 1f; cooldown = 1f;
+            HeroMilestone[] ms = HeroMilestones.For(Loadout[hero].Id);
+            for (int m = 0; m < ms.Length; m++)
+            {
+                if (HeroLevel[hero] < ms[m].Level) continue;
+                if (ms[m].Kind == MilestoneKind.SkillPower) power *= 1f + ms[m].A;
+                else if (ms[m].Kind == MilestoneKind.SkillCooldown) cooldown *= 1f - ms[m].A;
+            }
+        }
+
+        /// <summary>
+        /// Abate com participação de herói (07/12): cada herói que acertou o inimigo e ainda está em campo ganha a
+        /// parte dele do XP da onda na hora — pode subir de nível no meio da onda. Zero alocação.
+        /// </summary>
+        void GiveKillXp(in CreepState c)
+        {
+            int wave = math.max(1, WaveNumber);
+            int units = WaveCount > 0 ? _waveUnits[WaveIndex(wave)] : 1;
+            float xp = HeroLeveling.KillXp(wave, units);
+            if (c.IsBoss != 0) xp += HeroLeveling.WaveXp(wave) * HeroLeveling.BossKillXpShare;
+            for (int h = 0; h < HeroUnit.Length && h < 8; h++)
+            {
+                if ((c.HeroHits & (1 << h)) == 0 || HeroUnit[h] < 0) continue;
+                _heroXpCarry[h] += xp;
+                int whole = (int)_heroXpCarry[h];
+                if (whole <= 0) continue;
+                _heroXpCarry[h] -= whole;
+                GainHeroXp(h, whole);
+            }
         }
 
         /// <summary>Soma XP ao herói; ao subir de nível, recalcula os atributos e avisa a apresentação.</summary>
         public void GainHeroXp(int hero, int xp)
         {
             if (hero < 0 || hero >= HeroXp.Length || xp <= 0) return;
-            HeroXp[hero] += (int)math.round(xp * Knowledge.HeroXpFactor);
+            AddHeroXpRaw(hero, (int)math.round(xp * Knowledge.HeroXpFactor));
+        }
+
+        // ---------------------------------------------------------------- comprar nível do herói (07/12)
+        public int HeroXpToNext(int hero) => HeroLeveling.XpToNextLevel(HeroXp[hero]);
+
+        /// <summary>Ouro da fase para o próximo nível (com a dificuldade e os descontos da partida).</summary>
+        public int HeroLevelGoldCost(int hero) => Price(HeroXpToNext(hero) * HeroLeveling.GoldPerXp);
+
+        bool HeroCanLevel(int hero) =>
+            IsPlaying && hero >= 0 && hero < HeroXp.Length && HeroUnit[hero] >= 0 && HeroLevel[hero] < HeroLeveling.MaxLevel;
+
+        public bool CanBuyHeroLevel(int hero) => HeroCanLevel(hero) && Gold >= HeroLevelGoldCost(hero);
+
+        /// <summary>Paga com o ouro da fase e sobe exatamente um nível.</summary>
+        public bool BuyHeroLevel(int hero)
+        {
+            if (!CanBuyHeroLevel(hero)) return false;
+            Gold -= HeroLevelGoldCost(hero);
+            AddHeroXpRaw(hero, HeroXpToNext(hero));
+            return true;
+        }
+
+        /// <summary>Nível pago com moeda da conta (Ouro do Tempo ou Gemas): só até o nível 10.</summary>
+        public bool CanGrantHeroLevel(int hero) => HeroCanLevel(hero) && HeroLevel[hero] < HeroLeveling.MetaLevelCap;
+
+        /// <summary>A apresentação já cobrou da conta; aqui só sobe um nível.</summary>
+        public bool GrantHeroLevel(int hero)
+        {
+            if (!CanGrantHeroLevel(hero)) return false;
+            AddHeroXpRaw(hero, HeroXpToNext(hero));
+            return true;
+        }
+
+        void AddHeroXpRaw(int hero, int xp)
+        {
+            HeroXp[hero] += xp;
             int level = HeroLeveling.LevelForXp(HeroXp[hero]);
             if (level <= HeroLevel[hero]) return;
             HeroLevel[hero] = level;
@@ -1273,6 +1423,7 @@ namespace ChronoDefense.Systems
             _snapWave = WaveNumber;
             _snapContinues = Continues;
             _snapFreePlay = FreePlay;
+            _snapTicks = TickCount;
             _snapValid = true;
         }
 
@@ -1293,6 +1444,7 @@ namespace ChronoDefense.Systems
             save.LivesLost = snap ? _snapLivesLost : LivesLost;
             save.Continues = snap ? _snapContinues : Continues;
             save.FreePlay = snap ? _snapFreePlay : FreePlay;
+            save.Ticks = snap ? _snapTicks : TickCount;
             save.Units.Clear();
             for (int i = 0; i < MaxUnits; i++)
             {
@@ -1357,6 +1509,7 @@ namespace ChronoDefense.Systems
             LivesLost = save.LivesLost;
             Continues = save.Continues;
             FreePlay = save.FreePlay;
+            TickCount = math.max(0, save.Ticks);
             Phase = WaveNumber > 0 ? SimPhase.Intermission : SimPhase.Building;
             PhaseTimer = FirstWaveDelay;   // tempo para o jogador se situar antes da próxima onda
             _snapValid = false;
@@ -1432,7 +1585,10 @@ namespace ChronoDefense.Systems
         {
             if (!CanCastHeroSkill(hero)) return false;
             SkillDataSO s = Loadout[hero].Skill;
+            _castMark = (byte)(hero < 8 ? 1 << hero : 0);
             float levelMul = HeroLeveling.SkillFactor(HeroLevel[hero]);
+            SkillMilestones(hero, out float msPower, out float msCooldown);
+            levelMul *= msPower;
             if (s.Targeting == SkillTargeting.Self || s.Targeting == SkillTargeting.Global)
                 point = Units[HeroUnit[hero]].Pos;
             float radius = s.Targeting == SkillTargeting.Global ? 1000f : s.Radius;
@@ -1446,7 +1602,7 @@ namespace ChronoDefense.Systems
                 SkillEffect fx = s.Effects[i];
                 if (fx.Type == EffectType.DoT && s.Duration > 0f)
                 {
-                    OpenZone(point, radius, s.Duration, fx.Magnitude * EraPower * levelMul, (byte)fx.DamageType, crowd);
+                    OpenZone(point, radius, s.Duration, fx.Magnitude * EraPower * levelMul, (byte)fx.DamageType, crowd, _castMark);
                     continue;
                 }
                 if (fx.Type == EffectType.AttackSpeedBuff)
@@ -1489,12 +1645,13 @@ namespace ChronoDefense.Systems
                 }
                 ApplyInstantEffect(fx, point, fx.WholeMap != 0 ? 1000f : radius, levelMul);
             }
-            HeroCooldown[hero] = s.Cooldown;
+            _castMark = 0;
+            HeroCooldown[hero] = s.Cooldown * msCooldown;
             Events.Push(GameEventType.SkillCast, hero, s.Id, point, radius);
             return true;
         }
 
-        void OpenZone(float2 center, float radius, float duration, float dps, byte type, float crowdPerEnemy)
+        void OpenZone(float2 center, float radius, float duration, float dps, byte type, float crowdPerEnemy, byte heroMark = 0)
         {
             for (int z = 0; z < MaxZones; z++)
             {
@@ -1502,7 +1659,7 @@ namespace ChronoDefense.Systems
                 Zones[z] = new SkillZone
                 {
                     Center = center, Radius = radius, Timer = duration, Duration = duration, Dps = dps, DamageType = type,
-                    CrowdBonusPerEnemy = crowdPerEnemy, CrowdBonusMax = CrowdBonusCap, Active = 1,
+                    CrowdBonusPerEnemy = crowdPerEnemy, CrowdBonusMax = CrowdBonusCap, Active = 1, HeroMark = heroMark,
                 };
                 return;
             }
@@ -1528,6 +1685,7 @@ namespace ChronoDefense.Systems
         }
 
         float2 _pullCenter;   // centro do puxão do Newton (ApplyEffectTo)
+        byte _castMark;       // herói lançando a habilidade agora (XP de participação nos efeitos instantâneos)
 
         void ApplyInstantEffect(in SkillEffect fx, float2 center, float radius, float damageMul = 1f)
         {
@@ -1618,6 +1776,7 @@ namespace ChronoDefense.Systems
                         DamageCalculator.ApplyDamage(ref c, c.IsBoss != 0 ? fx.Magnitude * c.MaxHp : c.Hp + c.Shield + 1f);
                         break;
                 }
+                c.HeroHits |= _castMark;
                 Creeps.Items[i] = c;
             }
         }

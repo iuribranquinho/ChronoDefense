@@ -101,6 +101,7 @@ namespace ChronoDefense.Systems
         public static float ApplyHit(ref CreepState c, in HitPayload p)
         {
             if ((c.Flags & CreepFlags.Alive) == 0) return 0f;
+            c.HeroHits |= p.HeroMark;   // participou: o herói ganha XP quando este inimigo morrer
             float dmg = AgainstCreep(c, p.Damage, p.DamageType, p.Crit != 0, p.ArmorIgnore);
             ApplyDamage(ref c, dmg);
             if ((c.Flags & CreepFlags.Alive) == 0) return dmg;

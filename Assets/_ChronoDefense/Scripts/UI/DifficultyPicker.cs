@@ -130,7 +130,7 @@ namespace ChronoDefense.UI
                                         new Color32(43, 108, 176, 255), () => Resume(save));
                 TMP_Text label = resume.GetComponentInChildren<TMP_Text>();
                 label.fontSize = 32;
-                label.text = "Continuar salva\n" + save.Label + " · onda " + (save.Wave + 1);
+                label.text = Loc.TrAll("Continuar salva\n" + save.Label + " · onda " + (save.Wave + 1));
                 label.textWrappingMode = TextWrappingModes.Normal;
             }
 
@@ -227,7 +227,7 @@ namespace ChronoDefense.UI
                 TMP_Text label = b.GetComponentInChildren<TMP_Text>();
                 label.fontSize = 36;
                 if (sel) label.color = Ink;
-                if (!open) label.text = MatchRules.Name(m) + "  (trancado)";
+                if (!open) label.text = Loc.Tr(MatchRules.Name(m)) + Loc.Tr("  (trancado)");
                 if (PlayerProfile.HasMedal(_levelId, _difficulty, m))
                 {
                     var medal = New("Medal", b.transform);
@@ -242,7 +242,7 @@ namespace ChronoDefense.UI
             }
 
             bool modeOpen = PlayerProfile.IsModeUnlocked(_levelId, _difficulty, _mode);
-            _modeDesc.text = modeOpen ? MatchRules.Description(_mode) : "Vença o Padrão desta dificuldade para abrir este modo.";
+            _modeDesc.text = Loc.Tr(modeOpen ? MatchRules.Description(_mode) : "Vença o Padrão desta dificuldade para abrir este modo.");
             _play.interactable = modeOpen;
             _playBg.color = modeOpen ? Green : Locked;
         }
@@ -265,6 +265,7 @@ namespace ChronoDefense.UI
             GameSession.ResumeSave = save;
             GameSession.ClearSpecialModes();
             GameSession.QuestId = string.IsNullOrEmpty(save.QuestId) ? null : save.QuestId;
+            GameSession.DailyKey = string.IsNullOrEmpty(save.DailyKey) ? null : save.DailyKey;   // QA 03/12
             Action play = _onPlay;
             Close();
             play?.Invoke();
@@ -311,7 +312,7 @@ namespace ChronoDefense.UI
         {
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             if (_font != null) t.font = _font;
-            t.text = text;
+            t.text = Loc.TrAll(text);
             t.fontSize = size;
             t.fontStyle = FontStyles.Bold;
             t.color = color;
@@ -340,6 +341,7 @@ namespace ChronoDefense.UI
             var b = r.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
             b.onClick.AddListener(onClick);
+            b.onClick.AddListener(GameAudio.Click);
             var t = AddText(New("Text", r), label, 40, Color.white);
             Stretch(t.rectTransform);
             return b;

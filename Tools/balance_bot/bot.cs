@@ -18,7 +18,8 @@ static class Bot {
  public struct Result { public bool Won; public int Lives, Start, Wave, Waves; public float Secs; }
  public static Result Play(int L, int hardSeed=12345){
   var lv=LevelAt(L); var hero=HeroFor(L);
-  var sim=new CombatSimulation(); sim.Load(lv,C.Towers, hero!=null? new[]{hero} : new HeroDataSO[0], 0, (uint)hardSeed);
+  var sim=new CombatSimulation(); var dv=System.Environment.GetEnvironmentVariable("DIFF"); if(dv!=null) sim.Rules=MatchRules.For((Difficulty)int.Parse(dv), GameMode.Standard);   // DIFF=0 Fácil, 1 Médio, 2 Difícil
+  sim.Load(lv,C.Towers, hero!=null? new[]{hero} : new HeroDataSO[0], 0, (uint)hardSeed);
   int built=0; var slots=new List<int>(); int heroPlaced=0;
   // leitura da fase, como um jogador: voadores, camuflados, blindados
   bool fly=false, camo=false; int armored=0, total=0;

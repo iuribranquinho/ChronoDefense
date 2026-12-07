@@ -55,7 +55,24 @@ namespace ChronoDefense.Core
         {
             Physics.simulationMode = SimulationMode.Script;
             Physics2D.simulationMode = SimulationMode2D.Script;
+            // No aparelho, a qualidade escolhida em Configurações (QualitySettings) manda no tier: Baixa = 30 FPS e sem
+            // sombra (GDD). Antes valia só o campo do Inspector (Medium), então "Baixa" continuava pedindo 60 FPS.
+            // No Editor (e nos testes) o campo continua valendo.
+            if (!Application.isEditor) Quality = TierFromQualitySettings(Quality);
             Application.targetFrameRate = Quality == QualityTier.Low ? 30 : 60;
+        }
+
+        /// <summary>Nível atual do QualitySettings → tier: "Very Low"/"Low" → Low; "High"/"Very High"/"Ultra" → High; resto → Medium.</summary>
+        static QualityTier TierFromQualitySettings(QualityTier fallback)
+        {
+            string[] names = QualitySettings.names;
+            int level = QualitySettings.GetQualityLevel();
+            if (level < 0 || level >= names.Length) return fallback;
+            string n = names[level];
+            if (n.IndexOf("Low", StringComparison.OrdinalIgnoreCase) >= 0) return QualityTier.Low;
+            if (n.IndexOf("High", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                n.IndexOf("Ultra", StringComparison.OrdinalIgnoreCase) >= 0) return QualityTier.High;
+            return QualityTier.Medium;
         }
 
         async void Start()
@@ -86,6 +103,9 @@ namespace ChronoDefense.Core
             Sim = new CombatSimulation();
             Sim.Rules = GameSession.CurrentRules;   // dificuldade e modo escolhidos no menu (BTD6)
             Sim.Knowledge = Sim.Rules.NoKnowledge ? KnowledgeBonuses.None : PlayerProfile.CurrentKnowledge();   // Saber Ancestral
+            if (!Sim.Rules.Special && GameSession.Odyssey == null && string.IsNullOrEmpty(GameSession.DailyKey)
+                && PlayerProfile.PassActive(DateTime.UtcNow))
+                Sim.Knowledge.HeroXpFactor *= StoreRules.PassHeroXp;   // passe: +20% de XP do herói
             Sim.Load(Level, towers, loadout, CreepCapacityOverride);
 
             // Câmera
@@ -126,6 +146,9 @@ namespace ChronoDefense.Core
             Placer.Init(Sim, Renderer, range, Rig, Hud);
             Rig.Placer = Placer;
             Hud.Init(this, Sim, Placer, Renderer.Art, Sim.HeroesAllowed(DevUnlockHeroes) && loadout.Length > 0 && !Sim.Rules.NoHero);
+            FirstMatchTutorial.TryStart(this);   // só na primeira partida da Fase 1 (Bloco 3)
+            if (PlayerProfile.Data.GoldNumbers) FloatyTextEnabled = true;   // opção das Configurações (Bloco 4)
+            GameAudio.OnMatchLoaded(cam);   // música da partida e tremor de câmera (Bloco 4)
 
             // Partida salva escolhida no menu (BTD6): recoloca tudo no começo da onda em que o jogador saiu
             if (GameSession.ResumeSave != null)
@@ -155,9 +178,16 @@ namespace ChronoDefense.Core
             if (!Loaded || Sim == null || ManualTicksPerFrame > 0) return;   // testes de estresse não gravam
             if (GameSession.Odyssey != null) { if (Hud != null) Hud.CommitPowers(); return; }   // odisseia não tem partida salva
             if (Hud != null) Hud.CommitPowers();   // poderes gastos nesta partida
+            if (Sim.Phase == SimPhase.Won || Sim.Phase == SimPhase.Lost)
+            {
+                // partida acabada: a foto antiga não pode servir para "voltar no tempo" depois de perder (QA 03/12)
+                if (MatchSave.TryLoadFor(Level, out _)) MatchSave.Clear();
+                return;
+            }
             var save = new SavedMatch();
             if (!Sim.CaptureSave(save)) return;
             save.QuestId = GameSession.QuestId ?? "";
+            save.DailyKey = GameSession.DailyKey ?? "";
             MatchSave.Write(save);
         }
 
@@ -199,6 +229,7 @@ namespace ChronoDefense.Core
                 ref readonly GameEvent e = ref events[i];
                 Placer.OnGameEvent(e);
                 Hud.OnGameEvent(e);
+                GameAudio.OnGameEvent(e);
                 switch (e.Type)
                 {
                     case GameEventType.Kill:

@@ -36,6 +36,14 @@ namespace ChronoDefense.UI
             _hold = seconds;
         }
 
+        /// <summary>Sai da comemoração (Modo Livre depois da vitória): volta para Idle e aceita poses de novo.</summary>
+        public void EndCelebration()
+        {
+            if (_current != HeroPose.Victory) return;
+            _hold = 0f;
+            Show(HeroPose.Idle);
+        }
+
         void Update()
         {
             if (_hold <= 0f) return;

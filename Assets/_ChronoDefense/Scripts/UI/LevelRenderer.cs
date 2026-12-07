@@ -87,7 +87,9 @@ namespace ChronoDefense.UI
         // UnitRenderer.RenderFireZones). Um quad, criado no carregamento.
         MeshRenderer _skillThrow;
         SkillVfx _skillVfx;   // raízes da Gara e onda dos outros heróis
-        ImpactVfx _impactVfx; // pedra da Catapulta (área de dano) e orbe do Xamã batendo no chão
+        ImpactVfx _impactVfx;
+        PowerVfx _powerVfx;   // poderes de uso único (Chuva de Pedras, Era do Gelo…)
+        CombatSimulation _powerSim; // pedra da Catapulta (área de dano) e orbe do Xamã batendo no chão
         Vector3 _throwFrom, _throwTo;
         float _throwT = 1f;
         int _throwHero = -1;                     // herói que arremessa (lança 3D, se tiver)
@@ -201,6 +203,7 @@ namespace ChronoDefense.UI
             }
             _skillVfx = new SkillVfx(Art, _root);
             _impactVfx = new ImpactVfx(Art, _root);
+            _powerVfx = new PowerVfx(Art, _root, _impactVfx);
             _held = new MeshRenderer[n];
             _heldVisual = new int[n];
             _reload = new float[n];
@@ -730,6 +733,14 @@ namespace ChronoDefense.UI
         /// <summary>Troca a pose do herói 3D (sem efeito se ele não tem poses). Ver HeroPoseView.</summary>
         /// <summary>Projétil de campeão bateu no chão: poeira e anel do tamanho da área (Catapulta) ou brilho (Xamã).</summary>
         public void PlayImpact(int archetype, Vector3 at, float radius) => _impactVfx?.Play(archetype, at, radius);
+        public void PlayLevelUp(Vector3 at) => _impactVfx?.PlayLevelUp(at);
+        public void PlaySlash(Vector3 at, float radius) => _impactVfx?.PlaySlash(at, radius);
+
+        public void PlayPower(ChronoDefense.Data.PowerId p, CombatSimulation sim)
+        {
+            _powerSim = sim;
+            _powerVfx?.Play(p, sim);
+        }
 
         /// <summary>Fim de fase vencida: todos os campeões animados comemoram (os heróis vão por PlayHeroPose).</summary>
         public void CelebrateChampions()
@@ -740,6 +751,17 @@ namespace ChronoDefense.UI
                 HeroPoseView v = _spotPose[i];
                 if (v != null && v.Anim != null && v.gameObject.activeSelf) v.Play(HeroPose.Victory, 0f);
             }
+        }
+
+        /// <summary>Modo Livre: campeões e heróis param de comemorar e voltam ao normal.</summary>
+        public void EndCelebration()
+        {
+            if (_spotPose != null)
+                for (int i = 0; i < _spotPose.Length; i++)
+                    if (_spotPose[i] != null) _spotPose[i].EndCelebration();
+            if (_heroPoses != null)
+                for (int h = 0; h < _heroPoses.Length; h++)
+                    if (_heroPoses[h] != null) _heroPoses[h].EndCelebration();
         }
 
         public void PlayHeroPose(int hero, HeroPose pose, float seconds)
@@ -921,6 +943,7 @@ namespace ChronoDefense.UI
             UpdateSkillThrow(dt);
             _skillVfx?.Update(dt, Camera != null ? Camera.transform.eulerAngles.y : 0f);
             _impactVfx?.Update(dt);
+            _powerVfx?.Update(dt, _powerSim, Camera != null ? Camera.transform.eulerAngles.y : 0f);
 
             // Runas (Bíblia §3.5), discretas sobre as lajotas: apagadas entre ondas · 35% em onda · vermelho no chefe
             Color rune = _accent;

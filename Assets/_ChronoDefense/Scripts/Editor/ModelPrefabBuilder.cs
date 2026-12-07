@@ -11,6 +11,7 @@
 // Lista de modelos e prompts do Tripo: Tools/tripo/modelos_era1.json (mesmos caminhos e medidas daqui).
 // Menu: Tools ▸ Chrono ▸ Importar modelos 3D (Era 1). Batchmode: -executeMethod ChronoDefense.Editor.ModelPrefabBuilder.Run
 // Rodar de novo depois de Tools ▸ Chrono ▸ Configurar projeto se o gerador recriar os ScriptableObjects.
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using ChronoDefense.Data;
@@ -40,13 +41,15 @@ namespace ChronoDefense.Editor
             public readonly string RightProp, LeftProp;   // adereços presos às mãos (lança, tocha)
             public readonly string Projectile;   // campeão: o que voa, quando não é o item da mão (orbe do Xamã)
             public readonly float RightGrip;     // fração do item abaixo do punho (0,42 lança; 0,5 pedra no meio da mão)
+            public readonly bool KeepRightProp;  // arma de corpo a corpo (foice da Gara): não some no ataque
             public Entry(string glb, string data, Kind kind, float height, float width = 0f, int archetype = -1,
                          string alias = null, bool relaxArms = false, bool liveRig = false,
-                         string rightProp = null, string leftProp = null, string projectile = null, float rightGrip = 0.42f)
+                         string rightProp = null, string leftProp = null, string projectile = null, float rightGrip = 0.42f,
+                         bool keepRightProp = false)
             {
                 Glb = glb; Data = data; Kind = kind; Height = height; Width = width; Archetype = archetype; Alias = alias;
                 RelaxArms = relaxArms; LiveRig = liveRig; RightProp = rightProp; LeftProp = leftProp;
-                Projectile = projectile; RightGrip = rightGrip;
+                Projectile = projectile; RightGrip = rightGrip; KeepRightProp = keepRightProp;
             }
             public string Name => Alias ?? Path.GetFileNameWithoutExtension(Glb);
             public override string ToString() => Name;   // nome do caso no Test Runner
@@ -94,7 +97,8 @@ namespace ChronoDefense.Editor
                       liveRig: true, rightProp: $"{Art}/Towers/E1/TWR_E1_Shaman_Staff.glb",
                       projectile: $"{Art}/Towers/E1/TWR_E1_Shaman_Orb.glb"),
             // (as torres paradas TWR_E1_Launcher e TWR_E1_Alchemist ficam no projeto como reserva)
-            new Entry($"{Art}/Towers/E1/TWR_E1_Guard.glb", Theme, Kind.Tower, 1.8f, archetype: (int)TowerArchetype.Guard),
+            // Acampamento do Clã (07/12): construção de onde saem os guerreiros (o TWR_E1_Guard antigo fica como reserva)
+            new Entry($"{Art}/Towers/E1/TWR_E1_ClanCamp.glb", Theme, Kind.Tower, 1.5f, archetype: (int)TowerArchetype.Guard),
             new Entry($"{Env}/ENV_E1_Pedestal.glb", Theme, Kind.Pedestal, 0f, width: 2.8f),
             new Entry($"{Env}/ENV_E1_KrogCave.glb", Boss10, Kind.Lair, 0f, width: 7.0f),
             new Entry($"{Env}/ENV_E1_ChronoCore.glb", Theme, Kind.Core, 3.0f),
@@ -106,7 +110,9 @@ namespace ChronoDefense.Editor
 
             // Rodada 6 (30/11): modelos do Tripo COM esqueleto (Tools/tripo/relatorio_tripo.json). O jogo usa uma
             // malha estática tirada da pose do rig; o esqueleto fica no .glb para as animações (Mixamo / Tripo).
-            new Entry($"{Art}/Heroes/HER_02_Gara/HER_02_Gara.glb", $"{E1}/Heroes/HER_02_Gara.asset", Kind.Hero, 1.8f, liveRig: true),
+            // 07/12: foice de sílex na mão direita (corpo a corpo: não sai da mão no golpe)
+            new Entry($"{Art}/Heroes/HER_02_Gara/HER_02_Gara.glb", $"{E1}/Heroes/HER_02_Gara.asset", Kind.Hero, 1.8f, liveRig: true,
+                      rightProp: $"{Art}/Heroes/HER_02_Gara/HER_02_Gara_Sickle.glb", rightGrip: 0.22f, keepRightProp: true),
             new Entry($"{Art}/Creeps/E1/CRP_E1_AlphaWolf.glb", $"{E1}/Enemies/CRP_E1_AlphaWolf.asset", Kind.Creep, 1.1f),
             new Entry($"{Art}/Creeps/E1/CRP_E1_CaveHyena.glb", $"{E1}/Enemies/CRP_E1_CaveHyena.asset", Kind.Creep, 1.0f),
             new Entry($"{Art}/Creeps/E1/CRP_E1_Glyptodon.glb", $"{E1}/Enemies/CRP_E1_Glyptodon.asset", Kind.Creep, 1.2f),
@@ -117,9 +123,11 @@ namespace ChronoDefense.Editor
 
             // PROVISÓRIOS até o Tripo gerar os modelos próprios (replica/PROMPTS_3D_Era1.md, pendentes no relatório):
             // o bicho mais parecido, com outro nome e tamanho. Trocar pelo .glb próprio quando ele existir.
-            new Entry($"{Art}/Creeps/E1/CRP_E1_SabreTiger.glb", $"{E1}/Enemies/CRP_E1_SnowTiger.asset", Kind.Creep, 1.0f, alias: "CRP_E1_SnowTiger_Prov"),
-            new Entry($"{Art}/Creeps/E1/CRP_E1_WoollyRhino.glb", $"{E1}/Enemies/CRP_E1_ArmoredRhino.asset", Kind.Creep, 1.35f, alias: "CRP_E1_ArmoredRhino_Prov"),
-            new Entry($"{Art}/Creeps/E1/CRP_E1_WoollyRhino.glb", $"{E1}/Bosses/BOS_040_WoollyRhino.asset", Kind.Boss, 2.3f, alias: "BOS_040_WoollyRhino_Prov"),
+            // 07/12: modelos próprios (antes usavam o tigre-dentes-de-sabre e o rinoceronte-lanudo como provisórios)
+            new Entry($"{Art}/Creeps/E1/CRP_E1_SnowTiger.glb", $"{E1}/Enemies/CRP_E1_SnowTiger.asset", Kind.Creep, 1.0f),
+            new Entry($"{Art}/Creeps/E1/CRP_E1_ArmoredRhino.glb", $"{E1}/Enemies/CRP_E1_ArmoredRhino.asset", Kind.Creep, 1.35f),
+            new Entry($"{Art}/Creeps/E1/CRP_E1_Locust.glb", $"{E1}/Enemies/CRP_E1_Locust.asset", Kind.Creep, 0.8f),
+            new Entry($"{Art}/Bosses/BOS_040_WoollyRhino.glb", $"{E1}/Bosses/BOS_040_WoollyRhino.asset", Kind.Boss, 2.3f),   // 07/12: modelo próprio
             new Entry($"{Art}/Creeps/E1/CRP_E1_TerrorBird.glb", $"{E1}/Bosses/BOS_050_TerrorBird.asset", Kind.Boss, 2.4f, alias: "BOS_050_TerrorBird_Prov"),
             new Entry($"{Art}/Creeps/E1/CRP_E1_Glyptodon.glb", $"{E1}/Bosses/BOS_070_Glyptodon.asset", Kind.Boss, 2.0f, alias: "BOS_070_Glyptodon_Prov"),
             new Entry($"{Art}/Bosses/BOS_030_CaveBear.glb", $"{E1}/Bosses/BOS_080_Megatherium.asset", Kind.Boss, 2.6f, alias: "BOS_080_Megatherium_Prov"),
@@ -480,6 +488,10 @@ namespace ChronoDefense.Editor
                     baseMap = r != null ? FindBaseTexture(r.sharedMaterial) : null;
                 }
 
+                // Bichos com esqueleto (07/12): a malha do rig chega com a cabeça em −X (a rotação de frente que o
+                // orient_rigged_glb.py põe no nó raiz se perde aqui). Gira 90° para a frente ficar em +Z, senão o
+                // bicho anda de lado. Humanoides com esqueleto vivo (Krog, campeões) não passam por aqui.
+                if (smr != null && GaitOf(e.Name) != Gait.None) toRoot = Matrix4x4.Rotate(Quaternion.Euler(0f, 90f, 0f)) * toRoot;
                 Vector3[] v = baked.vertices;
                 Vector3[] n = baked.normals;
                 for (int i = 0; i < v.Length; i++) v[i] = toRoot.MultiplyPoint3x4(v[i]);
@@ -687,6 +699,7 @@ namespace ChronoDefense.Editor
                 driver.RightProp = MakeProp(e.RightProp, go.transform);
                 driver.LeftProp = MakeProp(e.LeftProp, go.transform);
                 driver.RightPropGrip = e.RightGrip;
+                if (e.KeepRightProp) driver.KeepRightProp = true;
                 if (!string.IsNullOrEmpty(e.Projectile))
                 {
                     // projétil próprio (orbe): guardado desligado só para o jogo achar a malha; o cajado não sai da mão
@@ -752,6 +765,9 @@ namespace ChronoDefense.Editor
             string path = WalkPath(e);
             if (!File.Exists(path))
             {
+                // Sem caminhada do Mixamo (bichos: o Mixamo não faz quadrúpedes): passada procedural assada em quadros
+                Gait gait = GaitOf(e.Name);
+                if (gait != Gait.None && enemy.VatMesh != null) return BakeProceduralWalk(e, enemy, gait);
                 if (enemy.WalkFrames != null && enemy.WalkFrames.Length > 0) { enemy.WalkFrames = null; EditorUtility.SetDirty(enemy); }
                 return null;
             }
@@ -818,6 +834,151 @@ namespace ChronoDefense.Editor
                 return $"caminhada do Mixamo em {WalkFrameCount} quadros ({clip.length:0.00} s)";
             }
             finally { Object.DestroyImmediate(inst); }
+        }
+
+        // ---------------------------------------------------------------- passada procedural (07/12)
+        // Quadrúpedes: acha as 4 patas pelos vértices que tocam o chão (um grupo por quadrante), e cada pata balança
+        // para a frente e para trás a partir do "quadril", em trote (diagonais juntas), com o pé subindo no avanço e
+        // o corpo subindo e descendo de leve. Aves de pernas grudadas: gingado (balanço lateral). Tudo assado em
+        // WalkFrameCount malhas no editor: no jogo é igual à caminhada do Mixamo (quadros instanciados, zero GC).
+        public enum Gait { None, Quad, Waddle }
+
+        static readonly string[] QuadNames =
+            { "Wolf", "Tiger", "Rhino", "Hyena", "Glyptodon", "Mammoth", "SabreTooth", "Bear", "Megatherium", "Lion",
+              "PrimordialBeast", "Elephant", "Lamassu", "Sphinx", "Scorpion" };
+        // em pé sobre duas pernas: gingado (o rinoceronte blindado e o gafanhoto saíram bípedes do gerador)
+        static readonly string[] WaddleNames = { "TerrorBird", "ArmoredRhino", "Locust" };
+
+        public static Gait GaitOf(string name)
+        {
+            foreach (string k in WaddleNames) if (name.Contains(k)) return Gait.Waddle;
+            foreach (string k in QuadNames) if (name.Contains(k)) return Gait.Quad;
+            return Gait.None;
+        }
+
+        struct Leg { public float X, Z, Radius, Phase; }
+
+        static float Smooth(float a, float b, float x)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3f - 2f * t);
+        }
+
+        static string BakeProceduralWalk(Entry e, EnemyDataSO enemy, Gait gait)
+        {
+            Mesh src = enemy.VatMesh;
+            Vector3[] baseV = src.vertices;
+            if (baseV.Length == 0) return null;
+            Bounds b = src.bounds;
+            float H = Mathf.Max(1e-3f, b.size.y), minY = b.min.y;
+
+            var legs = new List<Leg>();
+            if (gait == Gait.Quad)
+            {
+                // pés: vértices nos 6% de baixo, separados em quadrantes pelo centro dos pés
+                float fx = 0f, fz = 0f; int nf = 0;
+                for (int i = 0; i < baseV.Length; i++)
+                    if (baseV[i].y - minY < 0.06f * H) { fx += baseV[i].x; fz += baseV[i].z; nf++; }
+                if (nf < 8) return "caminhada procedural: patas não encontradas";
+                fx /= nf; fz /= nf;
+                for (int q = 0; q < 4; q++)
+                {
+                    bool right = (q & 1) != 0, front = (q & 2) != 0;
+                    var d = new List<float>();
+                    float cx = 0f, cz = 0f; int n = 0;
+                    for (int i = 0; i < baseV.Length; i++)
+                    {
+                        Vector3 v = baseV[i];
+                        if (v.y - minY >= 0.06f * H || (v.x > fx) != right || (v.z > fz) != front) continue;
+                        cx += v.x; cz += v.z; n++;
+                    }
+                    if (n == 0) continue;
+                    cx /= n; cz /= n;
+                    for (int i = 0; i < baseV.Length; i++)
+                    {
+                        Vector3 v = baseV[i];
+                        if (v.y - minY >= 0.06f * H || (v.x > fx) != right || (v.z > fz) != front) continue;
+                        d.Add(Mathf.Sqrt((v.x - cx) * (v.x - cx) + (v.z - cz) * (v.z - cz)));
+                    }
+                    d.Sort();
+                    float rad = Mathf.Max(1e-3f, d[Mathf.Clamp((int)(d.Count * 0.8f) - 1, 0, d.Count - 1)]);
+                    legs.Add(new Leg { X = cx, Z = cz, Radius = rad, Phase = right == front ? 0f : Mathf.PI });   // trote
+                }
+                if (legs.Count < 4) return "caminhada procedural: menos de 4 patas";
+            }
+
+            const float HipFrac = 0.42f;
+            float amp = 22f * Mathf.Deg2Rad;
+            var meshes = new Mesh[WalkFrameCount];
+            var v2 = new Vector3[baseV.Length];
+            for (int f = 0; f < WalkFrameCount; f++)
+            {
+                float t = 2f * Mathf.PI * f / WalkFrameCount;
+                if (gait == Gait.Quad)
+                {
+                    float hip = HipFrac * H;
+                    float bob = 0.02f * H * (0.5f - 0.5f * Mathf.Cos(2f * t));
+                    for (int i = 0; i < baseV.Length; i++)
+                    {
+                        Vector3 v = baseV[i];
+                        float yr = v.y - minY, dz = 0f, dy = 0f;
+                        if (yr < hip)
+                        {
+                            // a pata mais próxima manda; coluna justa na frente/atrás (não pega tromba nem cauda)
+                            float best = 0f, phase = 0f, grow = 1f + 0.35f * yr / hip;
+                            for (int l = 0; l < legs.Count; l++)
+                            {
+                                Leg g = legs[l];
+                                float ex = (v.x - g.X) / (1.2f * grow), ez = (v.z - g.Z) / grow;
+                                float w = Smooth(g.Radius * 1.75f, g.Radius * 1.25f, Mathf.Sqrt(ex * ex + ez * ez));
+                                if (w > best) { best = w; phase = g.Phase; }
+                            }
+                            best *= Smooth(hip, hip * 0.45f, yr);
+                            if (best > 0f)
+                            {
+                                float lever = hip - yr;
+                                dz = lever * Mathf.Sin(amp * Mathf.Sin(t + phase)) * best;
+                                dy = Mathf.Max(0f, Mathf.Cos(t + phase)) * 0.09f * H * (1f - yr / hip) * best;   // pé sobe no avanço
+                            }
+                        }
+                        v2[i] = new Vector3(v.x, v.y + dy + bob, v.z + dz);
+                    }
+                }
+                else
+                {
+                    // gingado: balança de um lado para o outro sobre os pés e sobe a cada passo
+                    Quaternion roll = Quaternion.AngleAxis(7f * Mathf.Sin(t), Vector3.forward);
+                    float bob = 0.035f * H * Mathf.Abs(Mathf.Sin(t));
+                    Vector3 pivot = new Vector3(b.center.x, minY, b.center.z);
+                    for (int i = 0; i < baseV.Length; i++) v2[i] = pivot + roll * (baseV[i] - pivot) + Vector3.up * bob;
+                }
+
+                var m = Object.Instantiate(src);
+                m.name = $"MESH_{e.Name}_Walk{f}";
+                m.vertices = v2;
+                m.RecalculateBounds();
+                string fp = WalkFramePath(e, f);
+                string dir = Path.GetDirectoryName(fp).Replace('\\', '/');
+                if (!AssetDatabase.IsValidFolder(dir))
+                    AssetDatabase.CreateFolder(Path.GetDirectoryName(dir).Replace('\\', '/'), Path.GetFileName(dir));
+                var existing = AssetDatabase.LoadAssetAtPath<Mesh>(fp);
+                if (existing != null)
+                {
+                    EditorUtility.CopySerialized(m, existing);
+                    Object.DestroyImmediate(m);
+                    EditorUtility.SetDirty(existing);
+                    meshes[f] = existing;
+                }
+                else
+                {
+                    AssetDatabase.CreateAsset(m, fp);
+                    meshes[f] = m;
+                }
+            }
+            enemy.WalkFrames = meshes;
+            enemy.WalkCycle = e.Kind == Kind.Boss ? 1.1f : 0.75f;   // chefe pesado: passada mais lenta
+            EditorUtility.SetDirty(enemy);
+            return $"passada procedural ({(gait == Gait.Quad ? "4 patas" : "gingado")}, {WalkFrameCount} quadros)";
         }
 
         /// <summary>Adereço estático (lança, tocha) como filho do prefab; o HeroRigPoser o prende à mão no Awake.</summary>

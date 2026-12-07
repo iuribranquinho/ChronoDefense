@@ -23,6 +23,7 @@ namespace ChronoDefense.Systems
         public byte DotType;
         public float Knockback, StunDuration;
         public float KnockbackBossMul;   // atordoamento de chefe usa a regra fixa ×0,5 (DamageCalculator.ApplyStun)
+        public byte HeroMark;            // bit do herói que atacou (1 << índice no Loadout); 0 = campeão
         public float SlowPct, SlowDuration, SlowBossMul;   // Transmutação do Xamã (lentidão por acerto)
     }
 
@@ -55,6 +56,7 @@ namespace ChronoDefense.Systems
         public float CcWindowTimer, CcImmuneTimer;
         public float HitFlash;
         public byte Blocked;          // 1 = segurado por um soldado do Guardião (não anda neste tick)
+        public byte HeroHits;         // heróis que acertaram este inimigo (bits): ganham XP quando ele morre
     }
 
     /// <summary>
@@ -113,5 +115,6 @@ namespace ChronoDefense.Systems
         public byte DamageType;
         public float CrowdBonusPerEnemy, CrowdBonusMax;
         public byte Active;
+        public byte HeroMark;         // herói dono da zona (XP por participação)
     }
 }

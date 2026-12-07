@@ -28,6 +28,7 @@ namespace ChronoDefense.Core
         public List<string> ClaimedAchievements = new List<string>();
         public List<int> UnlockedHeroes = new List<int>();
         public List<string> OwnedItems = new List<string>();
+        public long PassUntilDay;        // último dia (DayIndex UTC) com o passe ativo; 0 = nunca teve
         public List<StarEntry> Stars = new List<StarEntry>();
         public List<string> Medals = new List<string>();   // "fase|dificuldade|modo" (BTD6: uma medalha por combinação)
         public List<string> Knowledge = new List<string>(); // nós do Saber Ancestral comprados
@@ -37,6 +38,9 @@ namespace ChronoDefense.Core
         public List<StarEntry> BestTimes = new List<StarEntry>();   // recorde por fase em segundos (Stars = s)
         public List<string> QuestsDone = new List<string>();        // missões com história cumpridas
         public string OdysseyDoneWeek = "";                         // semana (aaaa-Wss) da última Odisseia completa
+        public bool TutorialSeen;                                   // tutorial da Fase 1 já visto ou pulado (03/12)
+        public bool Vibration = true;                               // vibrar no vazamento, chefe e derrota (03/12)
+        public bool GoldNumbers;                                    // números de ouro sobre os inimigos (03/12)
     }
 
     [Serializable]
@@ -127,7 +131,9 @@ namespace ChronoDefense.Core
         {
             foreach (StarEntry s in Data.Stars) PlayerPrefs.DeleteKey(GameSession.StarsKeyPrefix + s.Level);
             PlayerPrefs.DeleteKey(Key);
+            MatchSave.Clear();          // a partida salva era do perfil apagado (QA 03/12)
             _data = new ProfileData();
+            Normalize(_data);           // sem isso o estoque de poderes ficava vazio e a partida travava (QA 03/12, S1)
             Save();
         }
 
@@ -222,8 +228,9 @@ namespace ChronoDefense.Core
                 SetBestStars(id, Mathf.Clamp(stars, 0, 3));
                 Data.Wins++;
                 if (level.IsBossLevel) Data.BossWins++;
-                r.Gold = Mathf.RoundToInt(ProgressionRules.VictoryGold(level, stars, r.NewMedal) * rules.RewardFactor);
-                r.Xp = Mathf.RoundToInt(ProgressionRules.VictoryXp(level, stars, r.NewMedal) * rules.RewardFactor);
+                float pass = !rules.Special && PassActive(DateTime.UtcNow) ? 1f + StoreRules.PassRewardBonus(rules.Difficulty) : 1f;
+                r.Gold = Mathf.RoundToInt(ProgressionRules.VictoryGold(level, stars, r.NewMedal) * rules.RewardFactor * pass);
+                r.Xp = Mathf.RoundToInt(ProgressionRules.VictoryXp(level, stars, r.NewMedal) * rules.RewardFactor * pass);
                 int hero = HeroRoster.RescuedAt(level.GlobalIndex);
                 if (hero > 0 && !Data.UnlockedHeroes.Contains(hero))
                 {
@@ -398,6 +405,29 @@ namespace ChronoDefense.Core
         // ------------------------------------------------------------------ heróis
         public static bool IsHeroUnlocked(int heroId) => Data.UnlockedHeroes.Contains(heroId);
 
+        // ------------------------------------------------------------------ loja (07/12): herói com Gemas e passe
+        public static bool CanBuyHero(HeroInfo hero) =>
+            hero != null && !IsHeroUnlocked(hero.Id) && hero.Era <= StoreRules.HeroBuyMaxEra;
+
+        /// <summary>Libera o herói na hora por Gemas (o resgate na campanha continua grátis).</summary>
+        public static bool TryBuyHero(HeroInfo hero)
+        {
+            if (!CanBuyHero(hero) || !TrySpendGems(StoreRules.HeroGemPrice)) return false;
+            Data.UnlockedHeroes.Add(hero.Id);
+            Save();
+            return true;
+        }
+
+        public static bool PassActive(DateTime utcNow) => Data.PassUntilDay >= DayIndex(utcNow);
+
+        /// <summary>Chamado pela loja quando a compra do passe for confirmada. Comprar de novo soma 60 dias.</summary>
+        public static void ActivatePass(DateTime utcNow)
+        {
+            long today = DayIndex(utcNow);
+            Data.PassUntilDay = Math.Max(Data.PassUntilDay, today - 1) + StoreRules.PassDays;
+            Save();
+        }
+
         public static void SelectHero(int heroId)
         {
             if (!IsHeroUnlocked(heroId)) return;
@@ -408,7 +438,8 @@ namespace ChronoDefense.Core
         // ------------------------------------------------------------------ baú diário
         public static long DayIndex(DateTime utc) => (long)Math.Floor((utc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalDays);
 
-        public static bool CanOpenChest(DateTime utcNow) => DayIndex(utcNow) > Data.LastChestDay;
+        // relógio adiantado e depois corrigido: o baú não fica trancado até a data "do futuro" (QA 03/12)
+        public static bool CanOpenChest(DateTime utcNow) => DayIndex(utcNow) != Data.LastChestDay;
 
         /// <summary>Abre o baú do dia (uma vez por dia UTC). Perder um dia não zera a sequência (como no BTD6).</summary>
         public static bool TryOpenChest(DateTime utcNow, out int gold, out int gems)

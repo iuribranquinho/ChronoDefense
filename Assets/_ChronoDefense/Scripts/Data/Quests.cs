@@ -57,7 +57,7 @@ namespace ChronoDefense.Data
             new QuestDef("q3_palicada", "A Paliçada",
                 "Os tigres-dentes-de-sabre aprenderam o caminho até os celeiros. A tribo ergue estacas e manda os guardiões segurarem a passagem.",
                 "As estacas e os guardiões aguentaram. Daquele dia em diante, toda aldeia teve a sua paliçada.",
-                "Só Guardião e Caçador", 4, Difficulty.Medium, GameMode.Standard, Guard | Marksman, 0, false, 0, 220, 5),
+                "Só Acampamento e Caçador", 4, Difficulty.Medium, GameMode.Standard, Guard | Marksman, 0, false, 0, 220, 5),
             new QuestDef("q4_migracao", "A Grande Migração",
                 "O inverno empurra todos os bichos para o sul de uma vez. Não vai haver descanso entre as levas.",
                 "A migração passou. A tribo contou as marcas na pedra: nenhum bicho atravessou a aldeia.",

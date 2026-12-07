@@ -96,22 +96,29 @@ namespace ChronoDefense.Tests
         [Test]
         public void Fortified_DoublesHp()
         {
-            var sim = Load(6, MatchRules.Default);   // fase 6+: Rinoceronte Couraçado (Gerar dados do MVP depois de 29/11)
-            try
+            // o Rinoceronte Couraçado entra no fim das fases a partir da 6; o balanceamento de 03/12 mudou quais.
+            // Procura a primeira fase da Era 1 que tenha o reforçado e o inimigo comum 103 juntos.
+            for (int level = 6; level <= 100; level++)
             {
-                int armored = -1, plain = -1;
-                for (int i = 0; i < sim.EnemyTypes.Length; i++)
+                var sim = Load(level, MatchRules.Default);
+                try
                 {
-                    if (sim.EnemyTypes[i].HasTrait(EnemyTraits.Fortified)) armored = i;
-                    else if (sim.EnemyTypes[i].Id == 103) plain = i;
+                    int armored = -1, plain = -1;
+                    for (int i = 0; i < sim.EnemyTypes.Length; i++)
+                    {
+                        if (sim.EnemyTypes[i].HasTrait(EnemyTraits.Fortified)) armored = i;
+                        else if (sim.EnemyTypes[i].Id == 103) plain = i;
+                    }
+                    if (armored < 0 || plain < 0) continue;
+                    sim.StartNextWave(false);
+                    int a = sim.Spawn(armored, sim.LairPos), b = sim.Spawn(plain, sim.LairPos);
+                    Assume.That(a >= 0 && b >= 0);
+                    Assert.AreEqual(sim.Creeps.Items[b].MaxHp * 2f, sim.Creeps.Items[a].MaxHp, 1e-3f);
+                    return;
                 }
-                Assume.That(armored >= 0 && plain >= 0, "rode Tools ▸ Chrono ▸ Gerar dados do MVP");
-                sim.StartNextWave(false);
-                int a = sim.Spawn(armored, sim.LairPos), b = sim.Spawn(plain, sim.LairPos);
-                Assume.That(a >= 0 && b >= 0);
-                Assert.AreEqual(sim.Creeps.Items[b].MaxHp * 2f, sim.Creeps.Items[a].MaxHp, 1e-3f);
+                finally { sim.Dispose(); }
             }
-            finally { sim.Dispose(); }
+            Assume.That(false, "nenhuma fase da Era 1 com inimigo reforçado: rode Tools ▸ Chrono ▸ Gerar dados do MVP");
         }
     }
 }

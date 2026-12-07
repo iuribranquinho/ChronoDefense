@@ -158,3 +158,81 @@ Ainda perde: **500** (a Entropia), de propósito: é o desafio final, pede Poder
 Novidades do robô:
 - `WAVES=1 mono bot.exe L L` mostra em que onda cada inimigo vazou (`CRP_E5_Mutant@8:1`).
 - `COUNT=1 mono bot.exe` lista quantas vezes cada inimigo aparece nas 500 fases (usado na `FILA_3D.md`).
+
+
+---
+
+## Rodada de 03/12 (sessão autônoma, Bloco 6): Era 1 nas três dificuldades
+O robô (`Tools/balance_bot`) agora aceita a dificuldade: `DIFF=0` Fácil, `DIFF=1` Médio, `DIFF=2` Difícil
+(ex.: `DIFF=2 ./build_and_run.sh 1 100`). Mesmo jogador mediano de antes, sem poderes e sem Continuar.
+
+### Resultado (vidas que sobraram; Fácil começa com 30, Médio 20, Difícil 10)
+```
+== Fácil: 100/100
+cap  1: 10/10  30 30 30 30 30 30 30 30 30 30   (de 30)
+cap  2: 10/10  30 30 29 29 29 29 29 29 27 29   (de 30)
+cap  3: 10/10  30 30 30 30 30 30 28 29 30 29   (de 30)
+cap  4: 10/10  30 30 30 30 30 30 30 30 30 30   (de 30)
+cap  5: 10/10  30 30 30 30 30 30 30 30 30 30   (de 30)
+cap  6: 10/10  30 30 30 30 30 30 30 30 30 30   (de 30)
+cap  7: 10/10  30 30 30 30 30 30 30 30 30 30   (de 30)
+cap  8: 10/10  30 30 30 30 30 30 30 30 30 30   (de 30)
+cap  9: 10/10  30 30 30 30 30 30 30 30 30 30   (de 30)
+cap 10: 10/10  30 30 30 30 30 30 30 30 30 30   (de 30)
+== Médio: 100/100
+cap  1: 10/10  20 20 20 20 20 20 19 17 20 19   (de 20)
+cap  2: 10/10  16 16 13 18 17 17 17 16  9 18   (de 20)
+cap  3: 10/10  16 15 10 13 15 14 10  6 11 11   (de 20)
+cap  4: 10/10  15 15 16 20 19 20 20 20 20 20   (de 20)
+cap  5: 10/10  20 20 20 20 20 20 20 20 20 20   (de 20)
+cap  6: 10/10  20 20 20 20 20 20 20 20 20 20   (de 20)
+cap  7: 10/10  20 20 20 20 20 20 20 20 20 20   (de 20)
+cap  8: 10/10  20 20 20 20 20 20 20 20 20 20   (de 20)
+cap  9: 10/10  20 20 20 20 20 18  6 10 20 20   (de 20)
+cap 10: 10/10  20 20 20 20 20 20 20 20 20 20   (de 20)
+== Difícil (regras novas): 74/100
+cap  1:  7/10  10  0  3  3  7  2  0  0  9  6   (de 10)
+cap  2:  9/10   6  6  1  7  6  3  0  1  7  6   (de 10)
+cap  3:  2/10   3  1  0  0  0  0  0  0  0  0   (de 10)
+cap  4: 10/10   6  5 10 10 10 10  9  7 10 10   (de 10)
+cap  5: 10/10  10 10 10 10 10 10 10  8 10 10   (de 10)
+cap  6:  9/10  10 10 10  6  1  0  9  8 10 10   (de 10)
+cap  7:  7/10  10 10  6  2  3  2  0  0  5  0   (de 10)
+cap  8:  8/10  10 10 10 10 10  9  0  0  8 10   (de 10)
+cap  9:  3/10   3  3  0  0  0  0  0  0  0  4   (de 10)
+cap 10:  9/10  10 10 10  9 10  8 10 10 10  0   (de 10)
+== Difícil (regras antigas): 53/100
+```
+
+### Ajuste feito: regras do Difícil (`Data/MatchRules.cs`)
+Com as regras antigas (inimigos ×1,10 de velocidade, ouro inicial normal) o Difícil dava **53/100** e 12 das derrotas
+aconteciam nas **ondas 1–3**: o ouro só pagava dois campeões e a primeira matilha de lobos, mais rápida, passava.
+Duas variantes testadas na Era 1 inteira: (A) velocidade ×1,05 + ouro inicial +10% e (B) ×1,10 + ouro +20% —
+as duas deram 74/100. Ficou a **A**: nenhuma derrota nas 3 primeiras ondas; as derrotas restantes estão nos picos
+(fases 7–8 dos capítulos), no capítulo 3 (tigres-das-neves) e no capítulo 9 (lobos alfa) — onde o jogo quer ser difícil.
+Não precisa regerar dados (é regra de partida). Testes EditMode continuam verdes (160).
+
+### Leitura
+- **Nenhuma fase da Era 1 trava** nas três dificuldades: todas chegam ao fim (vitória ou derrota), nenhuma passa do
+  limite de 3 h de jogo do robô. Os **10 chefes aparecem** (fases 10, 20…100; teste `Era1ChaptersTests`).
+- **Fácil**: 100/100 quase sem perder vida — como deve ser para quem está começando.
+- **Médio**: 100/100. Os mais apertados: 28 (6 vidas), 87 (6), 29/38/89 (~10). **Capítulos 5–8 e 10 ficam em
+  20/20** para o robô: fáceis para quem já entendeu o jogo. **Decisão: não mexer antes do teste fechado** (mudar a
+  rampa exige regerar as 500 fases e reequilibrar o Difícil de novo); perguntar aos testadores. Se confirmarem,
+  o ponto é `MvpDataGenerator.ChapterRamp` (Era 1 = capítulo; um fator ~1,2 nos capítulos 5–8 é o primeiro teste).
+- **Difícil**: 74/100 — o robô não usa poderes nem herói com esperteza; um jogador bom deve passar mais.
+
+### Economia (Ouro do Tempo, Médio, primeira vitória)
+- Era 1 inteira com 3 estrelas: **~21.000 de ouro** (2 estrelas: ~17.600) + ~1.200 dos níveis da conta; a conta
+  chega por volta do **nível 50**.
+- **Saber Ancestral** (14 nós, 25 pontos, 1 ponto por nível) fecha no nível 26 — mais ou menos na metade da Era 1. Ok.
+- **Onde gastar o ouro hoje**: poderes (40–60 cada; ~240 para um de cada), a Moldura de Âmbar (600) e o Continuar.
+  Sobra muito ouro no fim da Era 1 → para a versão de produção vale criar mais coisas compráveis com ouro
+  (cosméticos, heróis antecipados, baú de poderes). Para o teste fechado não atrapalha.
+
+## Escopo do teste fechado (decidido em 03/12)
+- **Só a Era 1 liberada** (fases 1–100, 10 chefes). Eras 2–5 continuam nos dados, mas o mapa da saga mostra
+  "Em breve! A próxima era chega numa atualização." ao tentar passar do capítulo 10
+  (`Core/ReleaseScope.cs`, `MaxPlayableEra = 1`; teste `ReleaseScopeTests`). Para testar as outras eras no Editor,
+  pôr 5 e voltar a 1 antes do AAB de loja.
+- Missões, Desafio do Dia e Odisseia já usam só fases da Era 1.

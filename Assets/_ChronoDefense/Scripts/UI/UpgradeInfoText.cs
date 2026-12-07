@@ -27,7 +27,7 @@ namespace ChronoDefense.UI
         /// Texto do cartão: um nível por linha. Os <paramref name="bought"/> níveis já comprados aparecem em verde
         /// com "(comprado)", o próximo em amarelo com ▶ e os outros em branco.
         /// </summary>
-        public static string Build(TowerDataSO def, int path, int bought, string pathName)
+        public static string Build(TowerDataSO def, int path, int bought, string pathName, int maxTier = UpgradeState.MaxTier)
         {
             var sb = new StringBuilder(512);
             sb.Append("<size=120%><b>").Append(pathName).Append("</b></size>\n");
@@ -36,11 +36,13 @@ namespace ChronoDefense.UI
             bool guard = def.Archetype == TowerArchetype.Guard;
             for (int t = 0; t < tiers.Length; t++)
             {
-                string color = t < bought ? "#9FD08A" : t == bought ? "#FFD23C" : "#FFFFFF";
+                bool locked = t >= maxTier;   // ainda trancado nesta fase (Era 1 libera os níveis aos poucos)
+                string color = t < bought ? "#9FD08A" : locked ? "#8A96A3" : t == bought ? "#FFD23C" : "#FFFFFF";
                 sb.Append("\n<color=").Append(color).Append("><b>");
-                sb.Append(t == bought ? "▶ " : "").Append("Nível ").Append(t + 1);
+                sb.Append(t == bought && !locked ? "» " : "").Append("Nível ").Append(t + 1);
                 if (t == tiers.Length - 1) sb.Append(" · ").Append(Tier5Names[(int)def.Archetype, path]);
                 if (t < bought) sb.Append("  (comprado)");
+                else if (locked) sb.Append("  (libera no capítulo ").Append(BalanceFormulas.ChapterUnlockingTier(t + 1)).Append(')');
                 sb.Append("</b></color>\n<size=88%>");
                 AppendTier(sb, tiers[t], guard);
                 sb.Append("</size>\n");

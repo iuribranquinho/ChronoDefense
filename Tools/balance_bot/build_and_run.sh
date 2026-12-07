@@ -8,7 +8,7 @@
 set -e
 cd "$(dirname "$0")"
 A=../../Assets/_ChronoDefense/Scripts
-SRC="$A/Data/*.cs $A/Systems/*.cs $A/Core/StructPool.cs $A/Core/MatchSave.cs $A/Core/PlayerProfile.cs $A/Core/ProgressionRules.cs $A/Core/HeroRoster.cs $A/Core/Achievements.cs $A/Core/DailyChallenge.cs $A/Core/GameSession.cs"
+SRC="$A/Data/*.cs $A/Systems/*.cs $A/Core/StructPool.cs $A/Core/MatchSave.cs $A/Core/PlayerProfile.cs $A/Core/ProgressionRules.cs $A/Core/HeroRoster.cs $A/Core/Achievements.cs $A/Core/DailyChallenge.cs $A/Core/GameSession.cs $A/Core/DemoBuilder.cs $A/Core/ReleaseScope.cs"
 mkdir -p build
 # o mcs não aceita tuplas nomeadas em arrays estáticos: troca só para compilar aqui (o arquivo do projeto não muda)
 python3 - "$A/Editor/MvpDataGenerator.cs" build/gen.cs <<'PY'

@@ -318,6 +318,13 @@ namespace ChronoDefense.UI
                 case GameEventType.Victory:
                     for (int h = 0; h < _sim.HeroUnit.Length; h++) _renderer.PlayHeroPose(h, HeroPose.Victory, 0f);
                     _renderer.CelebrateChampions();
+                    _celebrating = true;
+                    break;
+                case GameEventType.PowerUsed:
+                    _renderer.PlayPower((ChronoDefense.Data.PowerId)e.A, _sim);
+                    break;
+                case GameEventType.HeroLevelUp:
+                    _renderer.PlayLevelUp(new Vector3(e.Position.x, 0f, e.Position.z));
                     break;
                 case GameEventType.ProjectileImpact:
                     _renderer.PlayImpact(e.A, new Vector3(e.Position.x, 0f, e.Position.z), e.Value);
@@ -331,9 +338,16 @@ namespace ChronoDefense.UI
             }
         }
 
+        bool _celebrating;   // vitória tocando; o Modo Livre (ou Continuar) tira todos da comemoração
+
         void Update()
         {
             if (_sim == null || _renderer == null || _renderer.PedestalCount == 0) return;
+            if (_celebrating && _sim.Phase != SimPhase.Won)
+            {
+                _celebrating = false;
+                _renderer.EndCelebration();
+            }
 
             // PC: a prévia segue o cursor. Sobre a interface (loja), o raio cai fora do mapa e a prévia some.
             // No celular não: o Android expõe um "mouse" parado em (0,0) e a prévia ficava presa no canto inferior esquerdo,
@@ -368,7 +382,18 @@ namespace ChronoDefense.UI
                 if (t.Cooldown > _lastCooldown[unit] + 0.01f)
                 {
                     _renderer.Throw(p, t.Interval);   // item sai da mão e é recarregado
-                    if (t.Kind == UnitKind.Hero) _renderer.PlayHeroPose(t.DefIndex, HeroPose.Attack, HeroPoseView.AttackHold);
+                    if (t.Kind == (byte)UnitKind.Tower) GameAudio.PlayThrow(t.Archetype);
+                    if (t.Kind == UnitKind.Hero)
+                    {
+                        _renderer.PlayHeroPose(t.DefIndex, HeroPose.Attack, HeroPoseView.AttackHold);
+                        int heroId = t.DefIndex < _sim.Loadout.Length && _sim.Loadout[t.DefIndex] != null ? _sim.Loadout[t.DefIndex].Id : 0;
+                        GameAudio.PlayHeroAttack(heroId);   // som pelo jeito de atacar (corte, magia, flecha…)
+                        if (HeroAttacks.Style(heroId) == HeroAttackStyle.Melee && t.Target >= 0 && t.Target < _sim.Creeps.Capacity)
+                        {
+                            float2 at = _sim.Creeps.Items[t.Target].Pos;
+                            _renderer.PlaySlash(new Vector3(at.x, 0f, at.y), HeroAttacks.MeleeArc);   // corte no alvo
+                        }
+                    }
                 }
                 _lastCooldown[unit] = t.Cooldown;
                 if (t.Target >= 0 && t.Target < _sim.Creeps.Capacity && _sim.Creeps.Active[t.Target] != 0)

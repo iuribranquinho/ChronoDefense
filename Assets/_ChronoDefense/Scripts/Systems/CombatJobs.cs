@@ -185,6 +185,7 @@ namespace ChronoDefense.Systems
                 {
                     int e = Scratch[k];
                     CreepState c = Creeps[e];
+                    c.HeroHits |= zone.HeroMark;
                     // Metade do dano é direta (com o bônus de multidão) e metade vira queimadura (DoT), que continua
                     // por 1,5 s depois que o inimigo sai do fogo. Dentro da área o total fica igual ao de antes.
                     DamageCalculator.ApplyDamage(ref c, DamageCalculator.AgainstCreep(c, baseDmg * 0.5f, zone.DamageType, false, 0f));

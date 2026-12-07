@@ -13,13 +13,14 @@ namespace Unity.Mathematics {
   public static bool2 operator==(float2 a,float2 b)=>new bool2{x=a.x==b.x,y=a.y==b.y}; public static bool2 operator!=(float2 a,float2 b)=>new bool2{x=a.x!=b.x,y=a.y!=b.y};
   public override bool Equals(object o)=>o is float2 f && f.x==x && f.y==y; public override int GetHashCode()=>x.GetHashCode()^y.GetHashCode(); public override string ToString()=>$"({x:0.00},{y:0.00})"; }
  public struct bool2 { public bool x,y; }
+ public struct float4 { public float x,y,z,w; public float4(float x,float y,float z,float w){this.x=x;this.y=y;this.z=z;this.w=w;} public float4(float2 xy,float z,float w){x=xy.x;y=xy.y;this.z=z;this.w=w;} public float2 xy=>new float2(x,y); }
  public struct float3 { public float x,y,z; public float3(float x,float y,float z){this.x=x;this.y=y;this.z=z;} public float2 xz=>new float2(x,z); public float2 xy=>new float2(x,y);
   public static implicit operator float3(float v)=>new float3(v,v,v); public static float3 operator+(float3 a,float3 b)=>new float3(a.x+b.x,a.y+b.y,a.z+b.z); public static float3 operator*(float3 a,float b)=>new float3(a.x*b,a.y*b,a.z*b); }
  public struct int2 { public int x,y; public int2(int x,int y){this.x=x;this.y=y;} public static implicit operator int2(int v)=>new int2(v,v);
   public static int2 operator+(int2 a,int2 b)=>new int2(a.x+b.x,a.y+b.y); public static int2 operator-(int2 a,int2 b)=>new int2(a.x-b.x,a.y-b.y); public static int2 operator*(int2 a,int b)=>new int2(a.x*b,a.y*b);
   public static explicit operator int2(float2 f)=>new int2((int)f.x,(int)f.y); }
  public struct Random { uint s; public Random(uint seed){s=seed==0?1u:seed;} uint N(){ s^=s<<13; s^=s>>17; s^=s<<5; return s; }
-  public uint NextUInt()=>N(); public float NextFloat()=>(N()>>8)*(1f/16777216f); public float NextFloat(float a,float b)=>a+(b-a)*NextFloat();
+  public uint NextUInt()=>N(); public float NextFloat()=>(N()>>8)*(1f/16777216f); public float NextFloat(float a,float b)=>a+(b-a)*NextFloat(); public float2 NextFloat2(float2 a,float2 b)=>new float2(NextFloat(a.x,b.x),NextFloat(a.y,b.y));
   public int NextInt(int a,int b)=>b<=a?a:a+(int)(N()%(uint)(b-a)); public float2 NextFloat2Direction(){ float t=NextFloat()*6.2831853f; return new float2((float)Math.Cos(t),(float)Math.Sin(t)); } }
  public static class math {
   public static float ceil(float f)=>(float)Math.Ceiling(f); public static float floor(float f)=>(float)Math.Floor(f); public static float2 floor(float2 f)=>new float2(floor(f.x),floor(f.y));

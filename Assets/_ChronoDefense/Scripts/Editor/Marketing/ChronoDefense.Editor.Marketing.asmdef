@@ -1,0 +1,31 @@
+{
+    "name": "ChronoDefense.Editor.Marketing",
+    "rootNamespace": "ChronoDefense.Editor.Marketing",
+    "references": [
+        "ChronoDefense.Data",
+        "ChronoDefense.Runtime",
+        "ChronoDefense.Editor",
+        "Unity.Recorder.Editor",
+        "Unity.Recorder.Base",
+        "Unity.Recorder"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "CHRONO_RECORDER"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.unity.recorder",
+            "expression": "4.0.0",
+            "define": "CHRONO_RECORDER"
+        }
+    ],
+    "noEngineReferences": false
+}

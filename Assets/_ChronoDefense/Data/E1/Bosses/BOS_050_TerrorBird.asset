@@ -22,8 +22,20 @@ MonoBehaviour:
   Mass: 200
   VatMesh: {fileID: 4300000, guid: 3513734e5a142204b99b4b24e6e99407, type: 2}
   VatMaterial: {fileID: 2100000, guid: f969208980a0d474591179fb1cad5e12, type: 2}
-  WalkFrames: []
-  WalkCycle: 1
+  WalkFrames:
+  - {fileID: 4300000, guid: 7ca9923d32f4501479714a5e24bca233, type: 2}
+  - {fileID: 4300000, guid: bc53aafc46301c045ae92bc7e22e7fd0, type: 2}
+  - {fileID: 4300000, guid: 09960894eb243ec41b49bac391eb5d6b, type: 2}
+  - {fileID: 4300000, guid: 48d00fe7c2af208469afcc45f62e00db, type: 2}
+  - {fileID: 4300000, guid: fae1f32a30036324988f06897c887b1d, type: 2}
+  - {fileID: 4300000, guid: daec486b7aeba0f4989cba333baa3451, type: 2}
+  - {fileID: 4300000, guid: bb164c8b26b6ffc4999b233397c0938e, type: 2}
+  - {fileID: 4300000, guid: a1e1d99b50f898a4fa483641ba24ca7f, type: 2}
+  - {fileID: 4300000, guid: e2bd40260cd8a794bbdb0ea28f428b74, type: 2}
+  - {fileID: 4300000, guid: 75c24b17e72b7b0458d4a5e6cd298aa6, type: 2}
+  - {fileID: 4300000, guid: 0ad8b3c00f484bf4c9e13fc6c7a26184, type: 2}
+  - {fileID: 4300000, guid: 2081ef28d943d0c489fec0bb3596c789, type: 2}
+  WalkCycle: 1.1
   Child: {fileID: 0}
   ChildCount: 0
   GoldOverride: 150

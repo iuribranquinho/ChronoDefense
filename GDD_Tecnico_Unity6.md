@@ -105,12 +105,12 @@ As estrelas abrem os **Portões de Era** no Saga Map e dão Chaves de Era para a
 A partir da Era 2, tudo fica liberado. O *loadout* máximo é de 2 heróis por partida.
 
 ### 1.4 Progressão da conta (27/11)
-Ganhos fora da partida, salvos no aparelho (`Core/PlayerProfile`, um JSON em `PlayerPrefs`). Números em `Core/ProgressionRules` e cobertos por `ProgressionTests`. Nada disso muda o poder em combate (§13.1): o poder continua vindo de $P(e)$ e dos desbloqueios.
+Ganhos fora da partida, salvos no aparelho (`Core/PlayerProfile`, um JSON em `PlayerPrefs`). Números em `Core/ProgressionRules` e cobertos por `ProgressionTests`. O poder em combate continua vindo de $P(e)$ e dos desbloqueios; o que se compra tem teto (§13.1).
 
 | Moeda / valor | Para quê | Como se ganha |
 | :--- | :--- | :--- |
-| **Ouro do Tempo** (o "ouro de conta" de §1.1) | Cosméticos baratos; reservado para a futura Linha do Tempo (§16 #1) | Vitórias, baú diário, conquistas, subir de nível |
-| **Gemas** | Cosméticos, passe e Side Stories (§13) | 7º dia do baú, conquistas grandes; compra com dinheiro real quando a loja abrir |
+| **Ouro do Tempo** (o "ouro de conta" de §1.1) | Poderes de uso único, continuar após derrota, treino do herói até o nível 10, cosméticos (§13.2) | Vitórias, baú diário, conquistas, subir de nível |
+| **Gemas** | Herói na hora, treino do herói até o nível 10, cosméticos e Side Stories (§13.2) | 7º dia do baú, conquistas grandes; compra com dinheiro real quando a loja abrir |
 | **XP e nível da conta** | Mostrar o progresso; cada nível dá Ouro do Tempo | Vitórias e derrotas |
 
 | Regra | Valor |
@@ -957,23 +957,37 @@ O toque gera um raio da câmera intersectado com o plano `y = 0`. `CombatSimulat
 
 ## 13. Economia, Monetização e LiveOps
 
-### 13.1 Fair-play (zero pay-to-win)
-- Não se vende poder: nada de boosters de dano, vidas extras permanentes ou ouro de partida.
-- **Gemas** servem apenas para cosméticos e para o acesso antecipado a *Side Stories*, que também são liberadas de graça com 100% das estrelas da Era.
-- Não há caixas de recompensa aleatórias (*loot boxes*).
+### 13.1 Monetização com teto (revisado em 07/12)
+O jogo precisa dar lucro, então pagar **adianta** e **dá conforto**, mas nunca é o único caminho e nunca vale nos modos de placar. Regras fixas:
+- **Tudo que se compra também se ganha jogando.** Todo herói sai de graça no resgate da campanha; Gemas também vêm do baú, de missões, do Desafio do Dia e da Odisseia (cerca de 10–15 por semana).
+- **Teto no poder comprado.** Moeda da conta (Ouro do Tempo ou Gemas) sobe o herói na partida **só até o nível 10**; os marcos fortes (ex.: Tambores da Tribo do Krog no 15) vêm jogando ou com o ouro da própria fase. O nível comprado vale só para aquela partida.
+- **Modos de placar ficam limpos.** Desafio do Dia, Odisseia e missões ignoram nível comprado com moeda da conta e os bônus do passe.
+- **Sem caixas aleatórias** (*loot boxes*) e sem anúncio forçado.
+- Os números ficam em `Core/StoreRules.cs` e `Data/HeroLeveling.cs`, cobertos por testes (`StoreTests`, `HeroLevel_*`).
 
-### 13.2 Produtos
-| Produto | Detalhe |
-| :--- | :--- |
-| Passe de Era | R$ 29,90 por temporada de 60 dias: skins, animações de vitória, molduras |
-| Skins de herói | Modelo 3D, animações e VFX alternativos, sem alterar atributos |
-| Side Stories | 10 fases cada (ex.: *Termópilas*, *Queda de Constantinopla*) |
-| Anúncios premiados (opcionais) | Dobrar o ouro de conta após uma vitória ou 1 nova tentativa após derrota. Nunca forçados |
+### 13.2 Moedas
+| Moeda | Como ganha | Para que serve |
+| :--- | :--- | :--- |
+| Ouro da fase | Inimigos e ondas, só na partida | Campeões, melhorias e treinar o herói (4 ouro por XP × dificuldade, até o nível 20) |
+| Ouro do Tempo | Vitórias, baú diário, nível da conta, missões | Poderes de uso único, continuar depois de perder, cosméticos, treinar o herói (1 a cada 10 XP, mín. 3; até o nível 10) |
+| Gemas | Dinheiro real e, em pouca quantidade, baú (7º dia), missões, Desafio do Dia, Odisseia | Liberar herói na hora, treinar o herói (1 a cada 50 XP, mín. 1; até o nível 10), cosméticos, Side Stories |
 
-### 13.2.1 Loja preparada (27/11)
-A loja já existe no menu, sem cobrar nada (`Core/ShopCatalog`): itens com preço em Gemas ou Ouro do Tempo podem ser comprados com moeda do jogo; itens com preço em reais mostram "em breve". Compras com dinheiro real passam por `IStoreBackend` (hoje `NullStore`); para ligar a Unity IAP basta implementar essa interface. Regra de §13.1 testada: todo item tem preço e nenhum dá poder.
+**Valor de referência:** 1 Gema ≈ R$ 0,10. Do nível 1 ao 10 custa cerca de 31 Gemas (≈ R$ 3, um décimo de herói) ou 135 de Ouro do Tempo (4–6 vitórias).
 
-### 13.3 LiveOps
+### 13.3 Produtos
+| Produto | Preço | Detalhe |
+| :--- | :--- | :--- |
+| Herói liberado na hora | 300 Gemas (≈ R$ 30) | Só heróis de eras já jogáveis (`StoreRules.HeroBuyMaxEra`). O resgate na campanha continua grátis |
+| Passe de Era | R$ 29,90 por 60 dias (comprar de novo soma 60) | +20% de XP dos heróis na partida; prêmio da vitória (Ouro do Tempo e XP da conta) +10% Fácil, +15% Médio, +20% Difícil, +25% Impossível; skins, animações de vitória, molduras. Bônus desligados nos modos de placar |
+| Pacotes de Gemas | 100 = R$ 9,90 · 330 = R$ 29,90 (+10%) · 700 = R$ 59,90 (+17%) · 1.500 = R$ 119,90 (+25%) | O de R$ 29,90 dá um herói e sobra um treino até o 10 |
+| Skins de herói | Gemas | Modelo 3D, animações e VFX alternativos, sem alterar atributos |
+| Side Stories | 120 Gemas | 10 fases cada (ex.: *Termópilas*, *Queda de Constantinopla*); também liberadas de graça com 100% das estrelas da Era |
+| Anúncios premiados (opcionais) | — | Dobrar o ouro de conta após uma vitória ou 1 nova tentativa após derrota. Nunca forçados |
+
+### 13.3.1 Loja preparada (27/11, revisada em 07/12)
+A loja já existe no menu, sem cobrar dinheiro real (`Core/ShopCatalog`): itens com preço em Gemas ou Ouro do Tempo funcionam com moeda do jogo; itens com preço em reais mostram "em breve". Compras com dinheiro real passam por `IStoreBackend` (hoje `NullStore`); para ligar a Unity IAP basta implementar essa interface e, na confirmação do passe, chamar `PlayerProfile.ActivatePass`. Os preços em reais só valem depois de cadastrados no Play Console. Herói por Gemas: Salão dos Heróis (dois toques para confirmar). Treinar o herói: painel do herói na partida (três botões, um por moeda).
+
+### 13.4 LiveOps
 - **Desafio semanal:** um nível existente com modificadores (sem Alquimistas, apenas heróis da Era 3 etc.) e placar por vazamentos e tempo.
 - **Eventos de efeméride:** datas históricas (20/07, a chegada à Lua; 15/03, os Idos de Março) com cosméticos temáticos.
 - **Balanceamento remoto:** um `BalanceOverrides` JSON (assinado) pode sobrescrever multiplicadores de $\alpha$, $K_{in}$ e de cada SO sem novo build. É aplicado **no carregamento**, nunca durante a partida.

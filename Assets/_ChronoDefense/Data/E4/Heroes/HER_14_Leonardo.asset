@@ -48,6 +48,8 @@ MonoBehaviour:
     m_SubObjectType: 
     m_SubObjectGUID: 
     m_EditorAssetChanged: 0
+  ProjectileMesh: {fileID: 0}
+  ProjectileMaterial: {fileID: 0}
   Sensitivity: 0
   references:
     version: 2

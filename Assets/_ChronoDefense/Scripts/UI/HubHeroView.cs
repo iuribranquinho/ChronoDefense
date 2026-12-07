@@ -20,6 +20,8 @@ namespace ChronoDefense.UI
         static readonly Vector3 StagePosition = new Vector3(0f, -500f, 0f);   // longe de tudo que a câmera do menu vê
 
         RenderTexture _rt;
+        /// <summary>Textura onde o herói é desenhado (a mesma que Begin devolve).</summary>
+        public RenderTexture Texture => _rt;
         Camera _cam;
         Light _light;
         GameObject _hero;
@@ -105,6 +107,7 @@ namespace ChronoDefense.UI
         {
             enabled = visible;
             if (_cam != null) _cam.enabled = visible && _hero != null;
+            if (_light != null) _light.enabled = visible;   // o Salão dos Heróis tem a própria luz: sem luz em dobro
             if (_hero != null) _hero.SetActive(visible);
         }
 

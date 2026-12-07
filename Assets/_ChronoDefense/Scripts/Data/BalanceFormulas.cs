@@ -75,6 +75,9 @@ namespace ChronoDefense.Data
             return ch <= 1 ? 2 : ch <= 3 ? 3 : ch <= 6 ? 4 : 5;
         }
 
+        /// <summary>Capítulo da Era 1 em que o nível de melhoria <paramref name="tier"/> é liberado (inverso de MaxTierForLevel).</summary>
+        public static int ChapterUnlockingTier(int tier) => tier <= 2 ? 1 : tier == 3 ? 2 : tier == 4 ? 4 : 7;
+
         /// <summary>Arquétipos de torre liberados no nível L.</summary>
         public static bool IsArchetypeUnlocked(TowerArchetype a, int globalLevel)
         {

@@ -37,7 +37,7 @@ namespace ChronoDefense.UI
             // Ajustes salvos (Configurações): qualidade gráfica e volume valem para o jogo todo
             ProfileData profile = PlayerProfile.Data;
             if (profile.Quality >= 0 && profile.Quality < QualitySettings.names.Length) QualitySettings.SetQualityLevel(profile.Quality, true);
-            AudioListener.volume = profile.Sfx;
+            GameAudio.PlayMusic(false);   // música do menu; volumes vêm do perfil (Bloco 4)
             _font = TMP_Settings.defaultFontAsset;
             _rounded = MakeRounded();
             _star = MakeStar();
@@ -117,6 +117,7 @@ namespace ChronoDefense.UI
             cb.disabledColor = new Color(0f, 0f, 0f, 0.35f);
             b.colors = cb;
             b.onClick.AddListener(onClick);
+            b.onClick.AddListener(GameAudio.Click);
             return b;
         }
 
@@ -253,7 +254,7 @@ namespace ChronoDefense.UI
             // Botões pintados
             HotSpot("Play", UiArt.MenuPlay, () => { if (_selected >= 0) Play(_levels[_selected]); });
             var test = HotSpot("Test", UiArt.MenuTest, () => Play(TestLevel));
-            test.interactable = TestLevel != null;
+            test.interactable = TestLevel != null && Debug.isDebugBuild;   // fase de teste só em build de teste (QA 03/12)
             HotSpot("Quit", UiArt.MenuQuit, Application.Quit);
             _toast = PaintedText(Rect.MinMaxRect(1200f, 104f, 1660f, 140f), "", 30, Color.white, Ink);
             _toast.gameObject.SetActive(false);
@@ -266,12 +267,18 @@ namespace ChronoDefense.UI
             var hub = gameObject.AddComponent<MenuHub>();
             hub.ResetStars = () =>
             {
+                _chapter = 1;   // o capítulo aberto antes de apagar não pode continuar liberado (QA 03/12)
                 for (int i = 0; i < _levels.Length; i++) GameSession.ClearStars(_levels[i]);
                 GameSession.ClearStars(TestLevel);
                 SceneManager.LoadScene(GameSession.MenuScene);   // recarrega o menu com tudo zerado
             };
-            HeroDataSO krog = Campaign != null && Campaign.Heroes != null && Campaign.Heroes.Length > 0 ? Campaign.GetHero(1) : null;
-            hub.Build(root, hubRoot, _font, _rounded, krog);
+            // herói escolhido no Salão (sem modelo 3D ainda: o Krog fica no lugar); trocar no Salão troca aqui na hora
+            hub.HeroLookup = id =>
+            {
+                if (Campaign == null || Campaign.Heroes == null || Campaign.Heroes.Length == 0) return null;
+                return id >= 1 && id <= Campaign.Heroes.Length ? Campaign.GetHero(id) : null;   // a praça troca por Krog se faltar o 3D
+            };
+            hub.Build(root, hubRoot, _font, _rounded, hub.HeroLookup(PlayerProfile.Data.SelectedHero));
             if (!_trail) HotSpot("Settings", UiArt.MenuGear, hub.OpenSettings).GetComponent<Image>().sprite = _circle;
             hub.OnPlay = () => { hub.SetVisible(false); sagaRoot.gameObject.SetActive(true); };
             hub.OnPlayDaily = index =>   // missões, desafio do dia e odisseia usam o índice na Era (0..99)
@@ -309,6 +316,7 @@ namespace ChronoDefense.UI
             var b = r.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
             b.onClick.AddListener(onClick);
+            b.onClick.AddListener(GameAudio.Click);
             var t = AddText(New("Text", r), "VOLTAR", 36, Color.white);
             Stretch((RectTransform)t.transform);
             t.fontStyle = FontStyles.Bold;
@@ -387,6 +395,7 @@ namespace ChronoDefense.UI
         bool IsChapterUnlocked(int chapter)
         {
             if (chapter <= 1) return true;
+            if (!ReleaseScope.IsChapterPlayable(chapter)) return false;   // teste fechado: só a Era 1 (Bloco 6)
             LevelDataSO boss = LevelAt((chapter - 1) * 10);   // chefe do capítulo anterior (o 100 abre a Era 2)
             return boss != null && PlayerProfile.Data.WonLevels.Contains(boss.name);
         }
@@ -420,7 +429,7 @@ namespace ChronoDefense.UI
         void ShowToast(string text)
         {
             if (_toast == null) { Debug.Log("[Menu] " + text); return; }
-            _toast.text = text;
+            _toast.text = Loc.TrAll(text);
             _toast.gameObject.SetActive(true);
             _toastUntil = Time.unscaledTime + 3f;
         }
@@ -428,6 +437,11 @@ namespace ChronoDefense.UI
         void GoToChapter(int chapter)
         {
             if (!ChapterExists(chapter)) return;
+            if (!ReleaseScope.IsChapterPlayable(chapter))
+            {
+                ShowToast("Em breve! A próxima era chega numa atualização.");
+                return;
+            }
             if (!IsChapterUnlocked(chapter))
             {
                 ShowToast("Vença o chefe da fase " + ((chapter - 1) * 10) + " para abrir o capítulo " + chapter);
@@ -567,7 +581,7 @@ namespace ChronoDefense.UI
             var play = MakeButton(panel, "JOGAR", new Vector2(0.5f, 0f), new Vector2(-190, 24), new Vector2(380, 110), Green, () => { if (_selected >= 0) Play(_levels[_selected]); });
             play.GetComponentInChildren<TMP_Text>().fontSize = 56;
 
-            if (TestLevel != null)
+            if (TestLevel != null && Debug.isDebugBuild)   // fase de teste só em build de teste (QA 03/12)
                 MakeButton(root, "Fase de teste: Prado", new Vector2(0.5f, 0f), new Vector2(260, 24), new Vector2(400, 84), Wood, () => Play(TestLevel))
                     .GetComponentInChildren<TMP_Text>().fontSize = 30;
             MakeButton(root, "Sair", new Vector2(0.5f, 0f), new Vector2(680, 24), new Vector2(180, 84), Red, Application.Quit);
@@ -584,8 +598,8 @@ namespace ChronoDefense.UI
             if (level == null) return;
             if (_selected == i) { Play(level); return; }   // tocar de novo na pedra já escolhida = jogar
             _selected = i;
-            _selTitle.text = "Fase " + ((_chapter - 1) * 10 + i + 1);
-            _selMap.text = level.Layout != null && !string.IsNullOrEmpty(level.Layout.DisplayName) ? level.Layout.DisplayName : "";
+            _selTitle.text = Loc.Tr("Fase ") + ((_chapter - 1) * 10 + i + 1);
+            _selMap.text = level.Layout != null && !string.IsNullOrEmpty(level.Layout.DisplayName) ? Loc.Tr(level.Layout.DisplayName) : "";
             if (level.Layout != null)
             {
                 Texture2D ground = _thumbGround != null ? Resources.Load<Texture2D>("Sprites/Environment/" + level.ResolvedBiome + "/ENV_Ground") : null;
@@ -641,7 +655,7 @@ namespace ChronoDefense.UI
                 MakeText(root, "Rode Tools ▸ Chrono ▸ Gerar dados do MVP", 36, Red, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1200, 60));
 
             // Fase de teste e sair
-            if (TestLevel != null)
+            if (TestLevel != null && Debug.isDebugBuild)   // fase de teste só em build de teste (QA 03/12)
             {
                 var test = MakeButton(root, "Fase de teste: Prado", new Vector2(0f, 0f), new Vector2(40, 40), new Vector2(460, 90), Wood, () => Play(TestLevel));
                 test.GetComponentInChildren<TMP_Text>().fontSize = 34;
@@ -817,7 +831,7 @@ namespace ChronoDefense.UI
         {
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             if (_font != null) t.font = _font;
-            t.text = text;
+            t.text = Loc.TrAll(text);
             t.fontSize = size;
             t.fontStyle = FontStyles.Bold;
             t.color = color;
@@ -856,6 +870,7 @@ namespace ChronoDefense.UI
             var b = r.gameObject.AddComponent<Button>();
             b.targetGraphic = img;
             b.onClick.AddListener(onClick);
+            b.onClick.AddListener(GameAudio.Click);
             var t = AddText(New("Text", r), label, 40, Color.white);
             Stretch((RectTransform)t.transform);
             return b;

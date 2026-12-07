@@ -35,8 +35,8 @@ namespace ChronoDefense.UI
         static readonly Color Ink = new Color32(18, 14, 10, 255);
 
         static readonly string[] ArchetypeNames = { "Atirador", "Lançador", "Alquimista", "Guarda" };
-        // Nomes dos campeões da Era 1 (modelos TWR_E1_* do Tripo: caçador de lanças, catapulta, xamã, guardião).
-        static readonly string[] ChampionNames = { "Caçador", "Catapulta de Pedra", "Xamã", "Guardião" };
+        // Nomes dos campeões da Era 1 (modelos TWR_E1_*: caçador de lanças, catapulta, xamã e o Acampamento do Clã, a base de onde saem os guerreiros).
+        static readonly string[] ChampionNames = { "Caçador", "Catapulta de Pedra", "Xamã", "Acampamento do Clã" };
         /// <summary>Nome dos 4 campeões em cada era (GDD §7.1: lança/arco/mosquete/rifle, pedra/catapulta/canhão/artilharia…).</summary>
         static readonly string[][] ChampionNamesByEra =
         {
@@ -50,6 +50,7 @@ namespace ChronoDefense.UI
         // Nomes do herói da partida (Krog ou Gara…), montados no Init: fora do combate, sem alocar depois
         string _heroShort = "Krog", _heroName = "Krog, o Primordial", _heroLevelTitle = "Krog · Nível {0}";
         string[] _heroLevelToasts;   // "Krog subiu para o nível N!" montadas no Init (zero-GC no combate)
+        bool[] _heroMilestone;       // níveis com marco (aviso mais longo)
         string _rescueToast = "Krog foi libertado e se juntou a você!";
         string _skillToast = "";   // nome da habilidade do herói da partida (aviso ao lançar)
         int _heroId = 1;           // herói da partida (foto provisória sem modelo 3D)
@@ -100,6 +101,14 @@ namespace ChronoDefense.UI
         Image[] _powerBg;
         TMP_Text[] _powerCountLabel;
         string[] _powerToasts;
+        string[] _powerInfoText;      // "Nome — o que faz", montado no carregamento (zero-GC)
+        GameObject _powerInfo;
+        TMP_Text _powerInfoLabel;
+        int _powerInfoShown = -1;
+        float _powerInfoTimer;
+        Image _screenTint;            // tela azulada (Era do Gelo) ou clarão (outros poderes)
+        Color _tintColor;
+        float _tintTime, _tintHold, _tintFade;
         bool _powersDirty;
         Image _bossFill, _playBg, _playIcon, _pauseBg;
 
@@ -136,6 +145,8 @@ namespace ChronoDefense.UI
         string[,,] _upgradeInfoCache;   // [torre, caminho, níveis comprados 0..5]
         int _infoPath = -1;
         GameObject[] _pathRows;
+        GameObject[] _pathInfoBtn;   // "!" das melhorias (escondido no herói)
+        bool _metaLevels = true;     // Ouro do Tempo/Gemas sobem o herói (desligado no Desafio do Dia e na Odisseia)
 
         int _shownGold = int.MinValue, _shownLives = int.MinValue, _shownWave = -1, _shownCountdown = -1, _shownBonus = -1;
         int _shownHint = -1, _heroCardState = -1;
@@ -155,19 +166,36 @@ namespace ChronoDefense.UI
             int era = sim.Level != null ? BalanceFormulas.EraOf(sim.Level.GlobalIndex) : 1;
             _champNames = ChampionNamesByEra[Mathf.Clamp(era, 1, ChampionNamesByEra.Length) - 1];
             HeroInfo info = HeroRoster.Get(heroId);
-            if (heroId > 0 && heroId < SkillNames.Length) _skillToast = SkillNames[heroId];
+            if (heroId > 0 && heroId < SkillNames.Length) _skillToast = Loc.Tr(SkillNames[heroId]);
             if (info != null)
             {
                 _heroShort = info.Name;
-                _heroName = info.Name + ", " + info.Title;
-                _heroLevelTitle = info.Name + " · Nível {0}";
+                _heroName = info.Name + ", " + Loc.Tr(info.Title);
+                _heroLevelTitle = info.Name + Loc.Tr(" · Nível {0}");
             }
             HeroInfo rescued = sim.Level != null && sim.Level.UnlocksHero != null ? HeroRoster.Get(sim.Level.UnlocksHero.Id) : null;
-            if (rescued != null) _rescueToast = rescued.Name + " se libertou e se juntou a você!";
+            if (rescued != null) _rescueToast = rescued.Name + Loc.Tr(" se libertou e se juntou a você!");
             _heroLevelToasts = new string[HeroLeveling.MaxLevel + 1];
-            for (int i = 2; i <= HeroLeveling.MaxLevel; i++) _heroLevelToasts[i] = _heroShort + " subiu para o nível " + i + "!";
+            for (int i = 2; i <= HeroLeveling.MaxLevel; i++) _heroLevelToasts[i] = _heroShort + Loc.Tr(" subiu para o nível ") + i + "!";
+            _heroMilestone = new bool[HeroLeveling.MaxLevel + 1];
+            // Marcos de nível (HeroMilestones): o aviso diz o que o herói ganhou. Montado aqui, fora do combate.
+            // A aura do nível 15 só é anunciada numa fase da era do herói (fora dela não vale).
+            HeroMilestone[] milestones = HeroMilestones.For(heroId);
+            for (int i = 0; i < milestones.Length; i++)
+            {
+                if (milestones[i].IsAura && (sim.Loadout == null || sim.Loadout.Length == 0 || sim.Loadout[0] == null || sim.Loadout[0].Era != era)) continue;
+                string text = HeroMilestones.Text(milestones[i]);
+                AddMilestone(milestones[i].Level, char.ToUpper(text[0]) + text.Substring(1) + "!");
+            }
             BuildLayout();
             ShowContext(-1);
+        }
+
+        void AddMilestone(int level, string text)
+        {
+            if (level < 2 || level >= _heroLevelToasts.Length) return;
+            _heroLevelToasts[level] += "\n" + Loc.Tr(text);
+            _heroMilestone[level] = true;
         }
 
         // ================================================================== construção (carregamento)
@@ -220,7 +248,7 @@ namespace ChronoDefense.UI
             string bossDisplay = _sim.Level.Boss == null ? ""
                 : !string.IsNullOrEmpty(_sim.Level.Boss.Title) ? _sim.Level.Boss.Title : BossDisplayName(_sim.Level.Boss.name);
             Label(boss, bossDisplay, 30, TextAlignmentOptions.Left, Anchor.Left, new Vector2(92, 18), new Vector2(550, 40));
-            _bossToast = _sim.Level.GlobalIndex == 10 ? $"O {bossDisplay} sai da caverna do Krog!" : $"Chefe à vista: {bossDisplay}!";
+            _bossToast = Loc.TrAll(_sim.Level.GlobalIndex == 10 ? $"O {bossDisplay} sai da caverna do Krog!" : $"Chefe à vista: {bossDisplay}!");
             var track = Box("Track", boss, Anchor.Left, new Vector2(92, -20), new Vector2(550, 26), new Color(0.15f, 0.05f, 0.08f, 1f));
             _bossFill = Box("Fill", track.rectTransform, Anchor.Left, Vector2.zero, new Vector2(550, 26), ArtLibrary.BossRed);
             _bossFill.type = Image.Type.Filled;
@@ -260,8 +288,8 @@ namespace ChronoDefense.UI
             ButtonText(toMenu, "Menu", 32);
             _endPanel.SetActive(false);
 
-            // ---- Pausa: Continuar · Reiniciar · Menu
-            var pausePanel = Panel("PausePanel", map, Anchor.Center, new Vector2(-300, 230), new Vector2(600, 460), PanelBlue);
+            // ---- Pausa: Continuar · Reiniciar · Menu · volumes (07/12: os mesmos das Configurações do menu)
+            var pausePanel = Panel("PausePanel", map, Anchor.Center, new Vector2(-300, 340), new Vector2(600, 680), PanelBlue);
             _pausePanel = pausePanel.gameObject;
             Label(pausePanel, "PAUSA", 72, TextAlignmentOptions.Center, Anchor.Top, new Vector2(-300, -20), new Vector2(600, 100));
             var resume = PillButton(pausePanel, "Resume", Anchor.Top, new Vector2(-200, -140), new Vector2(400, 90), Green, TogglePause, out _);
@@ -270,6 +298,8 @@ namespace ChronoDefense.UI
             ButtonText(restart, "Reiniciar", 36);
             var menu = PillButton(pausePanel, "Menu", Anchor.Top, new Vector2(-200, -350), new Vector2(400, 90), Red, PauseToMenu, out _);
             ButtonText(menu, "Menu", 36);
+            VolumeRow(pausePanel, "Música", -475f, PlayerProfile.Data.Music, v => PlayerProfile.Data.Music = v);
+            VolumeRow(pausePanel, "Efeitos", -565f, PlayerProfile.Data.Sfx, v => PlayerProfile.Data.Sfx = v);
             _pausePanel.SetActive(false);
         }
 
@@ -370,8 +400,8 @@ namespace ChronoDefense.UI
                     Photo(c, TowerPhoto((int)arch), Anchor.Top, new Vector2(-50, -8), 100);
                     _cardCost[i] = Label(c, "", 28, TextAlignmentOptions.Center, Anchor.Bottom, new Vector2(-80, 6), new Vector2(160, 40));
                 }
-                if (_sim.IsArchetypeAllowed(_sim.TowerDefs[i])) _cardCost[i].SetText("{0}", _sim.TowerCost(i));
-                else _cardCost[i].SetText("Trava");
+                if (_sim.IsArchetypeAllowed(_sim.TowerDefs[i])) _cardCost[i].SetText(Loc.Tr("{0}"), _sim.TowerCost(i));
+                else _cardCost[i].SetText(Loc.Tr("Trava"));
             }
 
             // Inferior: habilidade à esquerda e iniciar/acelerar (verde) à direita
@@ -460,6 +490,7 @@ namespace ChronoDefense.UI
             var b = r.gameObject.AddComponent<Button>();
             b.targetGraphic = bg;
             b.onClick.AddListener(onClick);
+            b.onClick.AddListener(GameAudio.Click);
             return r;
         }
 
@@ -478,6 +509,8 @@ namespace ChronoDefense.UI
             _pathName = new TMP_Text[3];
             _pathInfo = new TMP_Text[3];
             _pathRows = new GameObject[3];
+            _pathInfoBtn = new GameObject[3];
+            _metaLevels = GameSession.Odyssey == null && string.IsNullOrEmpty(GameSession.DailyKey);
             for (int p = 0; p < 3; p++)
             {
                 int path = p;
@@ -489,8 +522,9 @@ namespace ChronoDefense.UI
                 _pathName[p].fontSizeMax = 30f;
                 var info = RoundButton(rowRect, "Info", Anchor.Right, new Vector2(-202, 52), 56, Yellow, () => ToggleUpgradeInfo(path), out _);
                 ButtonText(info, "!", 38);
+                _pathInfoBtn[p] = info.gameObject;
                 _pathInfo[p] = Label(rowRect, "", 22, TextAlignmentOptions.Left, Anchor.Left, new Vector2(14, -24), new Vector2(240, 44));
-                var b = PillButton(rowRect, "Buy", Anchor.Right, new Vector2(-140, 0), new Vector2(128, 92), Green, () => _placer.Upgrade(path), out _pathBg[p]);
+                var b = PillButton(rowRect, "Buy", Anchor.Right, new Vector2(-140, 0), new Vector2(128, 92), Green, () => OnPathButton(path), out _pathBg[p]);
                 ButtonText(b, "+", 54);
                 _pathButtons[p] = b;
             }
@@ -530,7 +564,7 @@ namespace ChronoDefense.UI
                 int arch = (int)defs[d].Archetype;
                 for (int p = 0; p < 3; p++)
                     for (int b = 0; b <= UpgradeState.MaxTier; b++)
-                        _upgradeInfoCache[d, p, b] = UpgradeInfoText.Build(defs[d], p, b, PathNames[arch, p]);
+                        _upgradeInfoCache[d, p, b] = Loc.TrAll(UpgradeInfoText.Build(defs[d], p, b, Loc.Tr(PathNames[arch, p]), _sim.MaxTier));
             }
         }
 
@@ -556,7 +590,7 @@ namespace ChronoDefense.UI
             int def = _sim.Units[unit].DefIndex;
             if (def < 0 || def >= _upgradeInfoCache.GetLength(0)) { HideUpgradeInfo(); return; }
             int bought = Mathf.Clamp(_sim.Upgrades[unit].Get(_infoPath), 0, UpgradeState.MaxTier);
-            _upgradeInfoText.SetText(_upgradeInfoCache[def, _infoPath, bought]);
+            _upgradeInfoText.SetText(Loc.Tr(_upgradeInfoCache[def, _infoPath, bought]));
             if (!_upgradeInfo.activeSelf) _upgradeInfo.SetActive(true);
         }
 
@@ -565,15 +599,16 @@ namespace ChronoDefense.UI
         {
             if (_sim == null) return;
             if (Screen.safeArea != _lastSafeArea) ApplySafeArea();
+            UpdatePowerFx(Time.unscaledDeltaTime);
 
-            if (_sim.Gold != _shownGold) { _shownGold = _sim.Gold; _gold.SetText("{0}", _shownGold); }
-            if (_sim.Lives != _shownLives) { _shownLives = _sim.Lives; _lives.SetText("{0}", _shownLives); }
+            if (_sim.Gold != _shownGold) { _shownGold = _sim.Gold; _gold.SetText(Loc.Tr("{0}"), _shownGold); }
+            if (_sim.Lives != _shownLives) { _shownLives = _sim.Lives; _lives.SetText(Loc.Tr("{0}"), _shownLives); }
             if (_sim.WaveNumber != _shownWave || _sim.FreePlay != _shownFree)
             {
                 _shownWave = _sim.WaveNumber;
                 _shownFree = _sim.FreePlay;
-                if (_shownFree) _wave.SetText("Onda {0} · Livre", (float)_shownWave);
-                else _wave.SetText("Onda {0}/{1}", (float)_shownWave, (float)_sim.WaveCount);
+                if (_shownFree) _wave.SetText(Loc.Tr("Onda {0} · Livre"), (float)_shownWave);
+                else _wave.SetText(Loc.Tr("Onda {0}/{1}"), (float)_shownWave, (float)_sim.WaveCount);
             }
 
             // Chefe
@@ -595,10 +630,10 @@ namespace ChronoDefense.UI
                 {
                     _shownCountdown = countdown;
                     _shownBonus = bonus;
-                    _nextInfo.SetText("Próxima onda em {0}s (adiantar: +{1} ouro)", (float)countdown, (float)bonus);
+                    _nextInfo.SetText(Loc.Tr("Próxima onda em {0}s (adiantar: +{1} ouro)"), (float)countdown, (float)bonus);
                 }
             }
-            else if (_shownCountdown != -1) { _shownCountdown = -1; _nextInfo.SetText(""); }
+            else if (_shownCountdown != -1) { _shownCountdown = -1; _nextInfo.SetText(Loc.Tr("")); }
 
             UpdatePowers();
             UpdateShop();
@@ -621,14 +656,14 @@ namespace ChronoDefense.UI
             if (sel != _shownShopSel)
             {
                 _shownShopSel = sel;
-                if (sel == 100) { _shopTitle.SetText(_heroName); _shopSubtitle.SetText("Herói · {0} ouro", _sim.HeroCost(0)); }
+                if (sel == 100) { _shopTitle.SetText(Loc.Tr(_heroName)); _shopSubtitle.SetText(Loc.Tr("Herói · {0} ouro"), _sim.HeroCost(0)); }
                 else if (sel >= 0)
                 {
                     int a = (int)_sim.TowerDefs[sel].Archetype;
-                    _shopTitle.SetText(_champNames[a]);
-                    _shopSubtitle.SetText(ArchetypeSubtitles[a]);
+                    _shopTitle.SetText(Loc.Tr(_champNames[a]));
+                    _shopSubtitle.SetText(Loc.Tr(ArchetypeSubtitles[a]));
                 }
-                else { _shopTitle.SetText("Loja"); _shopSubtitle.SetText("Toque num campeão"); }
+                else { _shopTitle.SetText(Loc.Tr("Loja")); _shopSubtitle.SetText(Loc.Tr("Toque num campeão")); }
             }
 
             for (int i = 0; i < _cardBg.Length; i++)
@@ -663,15 +698,15 @@ namespace ChronoDefense.UI
             if (state != _heroCardState)
             {
                 _heroCardState = state;
-                if (state == 0) _heroCardCost.SetText(_sim.Rules.NoHero ? "Sem herói" : "Fase 10");
-                else if (state == 1) _heroCardCost.SetText("{0}", _sim.HeroCost(0));
-                else _heroCardCost.SetText("Nível {0}", _sim.HeroLevel[0]);
+                if (state == 0) _heroCardCost.SetText(Loc.Tr(_sim.Rules.NoHero ? "Sem herói" : "Fase 10"));
+                else if (state == 1) _heroCardCost.SetText(Loc.Tr("{0}"), _sim.HeroCost(0));
+                else _heroCardCost.SetText(Loc.Tr("Nível {0}"), _sim.HeroLevel[0]);
                 _heroLevelShown = _sim.HeroLevel[0];
             }
             else if (state == 2 && _sim.HeroLevel[0] != _heroLevelShown)
             {
                 _heroLevelShown = _sim.HeroLevel[0];
-                _heroCardCost.SetText("Nível {0}", _heroLevelShown);
+                _heroCardCost.SetText(Loc.Tr("Nível {0}"), _heroLevelShown);
             }
             bool placing = _placer.CurrentMode == TowerPlacer.Mode.PlaceHero;
             _heroCardBg.color = placing ? CardHot : !_heroLocked && unit < 0 ? CardColor : CardOff;
@@ -693,8 +728,8 @@ namespace ChronoDefense.UI
             if (secs != _skillCdShown)
             {
                 _skillCdShown = secs;
-                if (secs > 0) _skillCdText.SetText("{0}s", secs);
-                else _skillCdText.SetText("");
+                if (secs > 0) _skillCdText.SetText(Loc.Tr("{0}s"), secs);
+                else _skillCdText.SetText(Loc.Tr(""));
             }
             if (_skillGlow != null)
             {
@@ -721,8 +756,8 @@ namespace ChronoDefense.UI
             if (code == _shownHint) return;
             _shownHint = code;
             _hintGo.SetActive(code != 0);
-            if (code == 1) _hint.SetText("Segure no chão para ver o alcance e solte para colocar · ou toque duas vezes");
-            else if (code == 2) _hint.SetText("Caça de Fogo: toque onde quer o fogo · toque de novo para lançar");
+            if (code == 1) _hint.SetText(Loc.Tr("Segure no chão para ver o alcance e solte para colocar · ou toque duas vezes"));
+            else if (code == 2) _hint.SetText(Loc.Tr("Caça de Fogo: toque onde quer o fogo · toque de novo para lançar"));
         }
 
         void OnHeroCard()
@@ -744,6 +779,7 @@ namespace ChronoDefense.UI
             bool canCall = (_sim.Phase == SimPhase.Building || _sim.Phase == SimPhase.Intermission) && (_sim.WaveNumber < _sim.WaveCount || _sim.FreePlay);
             if (canCall) { _sim.StartNextWave(true); return; }
             _game.SetSpeed(_game.Speed >= FastSpeed ? 1 : FastSpeed);
+            if (_pausePanel != null) _pausePanel.SetActive(_game.Paused);   // SetSpeed tira a pausa: o painel some junto (QA 03/12)
         }
 
         // ================================================================== painel de melhorias
@@ -756,21 +792,25 @@ namespace ChronoDefense.UI
 
             TowerState t = _sim.Units[unit];
             bool isHero = t.Kind == UnitKind.Hero;
-            for (int p = 0; p < 3; p++) _pathRows[p].SetActive(!isHero);
+            for (int p = 0; p < 3; p++) { _pathRows[p].SetActive(true); _pathInfoBtn[p].SetActive(!isHero); }
             _sellButton.SetActive(!isHero && _sim.SellAllowed);
-            _priorityLabel.SetText(PriorityNames[t.Priority]);
+            _priorityLabel.SetText(Loc.Tr(PriorityNames[t.Priority]));
             if (isHero)
             {
                 HideUpgradeInfo();
                 SetPhoto(_unitPhoto, HeroPhoto(), 120);
-                _unitTitle.SetText(_heroLevelTitle, _sim.HeroLevel[t.DefIndex]);
+                _unitTitle.SetText(Loc.Tr(_heroLevelTitle), _sim.HeroLevel[t.DefIndex]);
+                _pathName[0].SetText(Loc.Tr("Treinar"));
+                _pathName[1].SetText(Loc.Tr("Ouro do Tempo"));
+                _pathName[2].SetText(Loc.Tr("Gemas"));
+                UpdateContextAffordability(true);
                 return;
             }
             int arch = t.Archetype;
             SetPhoto(_unitPhoto, TowerPhoto(arch), 120);
-            _unitTitle.SetText(_champNames[arch]);
-            for (int p = 0; p < 3; p++) _pathName[p].SetText(PathNames[arch, p]);
-            _sellLabel.SetText("Vender  {0}", _sim.SellValue(unit));
+            _unitTitle.SetText(Loc.Tr(_champNames[arch]));
+            for (int p = 0; p < 3; p++) _pathName[p].SetText(Loc.Tr(PathNames[arch, p]));
+            _sellLabel.SetText(Loc.Tr("Vender  {0}"), _sim.SellValue(unit));
             UpdateContextAffordability(true);
             RefreshUpgradeInfo();   // outro campeão ou nível novo comprado: o cartão aberto acompanha
         }
@@ -779,6 +819,7 @@ namespace ChronoDefense.UI
         {
             if (_contextPedestal < 0) return;
             int unit = _sim.PedestalUnit[_contextPedestal];
+            if (unit >= 0 && _sim.Units[unit].Kind == UnitKind.Hero) { UpdateHeroLevelRows(_sim.Units[unit].DefIndex, force); return; }
             if (unit < 0 || _sim.Units[unit].Kind != UnitKind.Tower) return;
             UpgradeState u = _sim.Upgrades[unit];
             for (int p = 0; p < 3; p++)
@@ -789,11 +830,64 @@ namespace ChronoDefense.UI
                 _pathBg[p].color = ok ? Green : CardOff;
                 if (!force && Time.frameCount % 10 != 0) continue;   // texto: 6×/s basta
                 int tier = u.Get(p);
-                if (tier >= UpgradeState.MaxTier) _pathInfo[p].SetText("Nível 5 (máx.)");
-                else if (locked) _pathInfo[p].SetText(tier + 1 > _sim.MaxTier ? "Nível {0} · trava: máx. {1}" : "Nível {0} · trava 5-2-0", (float)tier, (float)_sim.MaxTier);
-                else _pathInfo[p].SetText("Nível {0} → {1} ouro", (float)(tier + 1), (float)_sim.UpgradeCost(unit, p));
+                if (tier >= UpgradeState.MaxTier) _pathInfo[p].SetText(Loc.Tr("Nível 5 (máx.)"));
+                else if (locked && tier + 1 > _sim.MaxTier)   // o próximo nível ainda não abriu nesta parte da Era 1
+                    _pathInfo[p].SetText(Loc.Tr("Nível {0} libera no cap. {1}"), (float)(tier + 1), (float)BalanceFormulas.ChapterUnlockingTier(tier + 1));
+                else if (locked) _pathInfo[p].SetText(Loc.Tr("Nível {0} · trava 5-2-0"), (float)tier);
+                else _pathInfo[p].SetText(Loc.Tr("Nível {0} → {1} ouro"), (float)(tier + 1), (float)_sim.UpgradeCost(unit, p));
                 _pathInfo[p].color = locked ? CostBad : ok ? CostOk : CostBad;
             }
+        }
+
+        // ================================================================== comprar nível do herói (07/12)
+        // As três linhas de melhoria viram: ouro da fase · Ouro do Tempo · Gemas (preços em HeroLeveling).
+        void OnPathButton(int path)
+        {
+            int unit = _contextPedestal >= 0 ? _sim.PedestalUnit[_contextPedestal] : -1;
+            if (unit >= 0 && _sim.Units[unit].Kind == UnitKind.Hero) BuyHeroLevel(_sim.Units[unit].DefIndex, path);
+            else _placer.Upgrade(path);
+        }
+
+        void BuyHeroLevel(int hero, int currency)
+        {
+            if (currency == 0) { _sim.BuyHeroLevel(hero); return; }
+            if (!_metaLevels) { Toast("Desligado neste modo", 2f); return; }
+            if (!_sim.CanGrantHeroLevel(hero)) { Toast("Ouro do Tempo e Gemas só sobem até o nível 10", 2.5f); return; }
+            int gap = _sim.HeroXpToNext(hero);
+            bool paid = currency == 1 ? PlayerProfile.TrySpendGold(HeroLeveling.TimeGoldCost(gap))
+                                      : PlayerProfile.TrySpendGems(HeroLeveling.GemCost(gap));
+            if (!paid) { Toast(currency == 1 ? "Ouro do Tempo insuficiente" : "Gemas insuficientes", 2f); return; }
+            _sim.GrantHeroLevel(hero);
+        }
+
+        void UpdateHeroLevelRows(int hero, bool force)
+        {
+            bool max = _sim.HeroLevel[hero] >= HeroLeveling.MaxLevel;
+            bool meta = _metaLevels && _sim.CanGrantHeroLevel(hero);
+            int gap = _sim.HeroXpToNext(hero);
+            int tg = HeroLeveling.TimeGoldCost(gap), gems = HeroLeveling.GemCost(gap);
+            bool ok0 = _sim.CanBuyHeroLevel(hero);
+            bool ok1 = meta && PlayerProfile.Data.Gold >= tg;
+            bool ok2 = meta && PlayerProfile.Data.Gems >= gems;
+            SetHeroRow(0, ok0); SetHeroRow(1, ok1); SetHeroRow(2, ok2);
+            if (!force && Time.frameCount % 10 != 0) return;
+            if (max) { for (int p = 0; p < 3; p++) { _pathInfo[p].SetText(Loc.Tr("Nível 20 (máx.)")); _pathInfo[p].color = CostOk; } return; }
+            _pathInfo[0].SetText(Loc.Tr("+1 nível → {0} ouro"), (float)_sim.HeroLevelGoldCost(hero));
+            _pathInfo[0].color = ok0 ? CostOk : CostBad;
+            for (int p = 1; p < 3; p++)
+            {
+                if (!_metaLevels) _pathInfo[p].SetText(Loc.Tr("Desligado neste modo"));
+                else if (!meta) _pathInfo[p].SetText(Loc.Tr("Só até o nível 10"));
+                else if (p == 1) _pathInfo[p].SetText(Loc.Tr("+1 nível → {0} (tem {1})"), (float)tg, (float)PlayerProfile.Data.Gold);
+                else _pathInfo[p].SetText(Loc.Tr("+1 nível → {0} (tem {1})"), (float)gems, (float)PlayerProfile.Data.Gems);
+                _pathInfo[p].color = (p == 1 ? ok1 : ok2) ? CostOk : CostBad;
+            }
+        }
+
+        void SetHeroRow(int p, bool ok)
+        {
+            _pathButtons[p].interactable = ok;
+            _pathBg[p].color = ok ? Green : CardOff;
         }
 
         // ================================================================== eventos
@@ -812,10 +906,10 @@ namespace ChronoDefense.UI
                     if (_skillToast.Length > 0) Toast(_skillToast, 1.4f);
                     break;
                 case GameEventType.PowerUsed:
-                    if (e.A >= 0 && e.A < _powerToasts.Length) Toast(_powerToasts[e.A], 1.6f);
+                    if (e.A >= 0 && e.A < _powerToasts.Length) { Toast(_powerToasts[e.A], 1.6f); PowerFlash((PowerId)e.A); }
                     break;
                 case GameEventType.HeroLevelUp:
-                    if (e.B >= 2 && e.B < _heroLevelToasts.Length) Toast(_heroLevelToasts[e.B], 2f);
+                    if (e.B >= 2 && e.B < _heroLevelToasts.Length) Toast(_heroLevelToasts[e.B], _heroMilestone[e.B] ? 4f : 2f);
                     if (_contextPedestal >= 0) ShowContext(_contextPedestal);
                     break;
                 case GameEventType.HeroRescued:
@@ -836,6 +930,36 @@ namespace ChronoDefense.UI
         {
             _game.TogglePause();
             _pausePanel.SetActive(_game.Paused);
+            if (!_game.Paused) PlayerProfile.Save();   // grava o volume mexido na pausa (o arrasto só muda a memória)
+        }
+
+        /// <summary>Linha "Música/Efeitos" com barra deslizante; o GameAudio lê o volume a cada quadro (efeito na hora).</summary>
+        void VolumeRow(RectTransform panel, string label, float y, float value, UnityAction<float> onChange)
+        {
+            Label(panel, label, 30, TextAlignmentOptions.Left, Anchor.Top, new Vector2(-260, y), new Vector2(180, 60));
+            var track = Panel(label + "Slider", panel, Anchor.Top, new Vector2(-70, y - 12), new Vector2(330, 36), new Color(0f, 0f, 0f, 0.35f));
+            var fillArea = NewRect("Fill Area", track);
+            Stretch(fillArea);
+            var fill = Panel("Fill", fillArea, Anchor.TopLeft, Vector2.zero, Vector2.zero, Yellow);
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = new Vector2(0f, 1f);
+            fill.pivot = new Vector2(0f, 0.5f);
+            fill.offsetMin = fill.offsetMax = Vector2.zero;
+            var handleArea = NewRect("Handle Slide Area", track);
+            Stretch(handleArea);
+            var handle = Panel("Handle", handleArea, Anchor.TopLeft, Vector2.zero, new Vector2(44, 56), Color.white);
+            handle.anchorMin = handle.anchorMax = new Vector2(0f, 0.5f);
+            handle.pivot = new Vector2(0.5f, 0.5f);
+            handle.anchoredPosition = Vector2.zero;
+            var s = track.gameObject.AddComponent<Slider>();
+            s.fillRect = fill;
+            s.handleRect = handle;
+            s.targetGraphic = handle.GetComponent<Image>();
+            s.direction = Slider.Direction.LeftToRight;
+            s.minValue = 0f;
+            s.maxValue = 1f;
+            s.value = Mathf.Clamp01(value);
+            s.onValueChanged.AddListener(onChange);
         }
 
         static void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);   // mesma fase
@@ -864,20 +988,20 @@ namespace ChronoDefense.UI
                     CommitPowers(false);   // o RecordResult abaixo grava tudo de uma vez
                     float time = _sim.ElapsedSeconds;
                     bool record = PlayerProfile.SubmitTime(_sim.Level.name, time);
-                    _timeLine = "Tempo " + FormatTime(time) + (record ? "  ·  RECORDE!" : "  ·  recorde " + FormatTime(PlayerProfile.BestTime(_sim.Level.name)));
+                    _timeLine = Loc.Tr("Tempo ") + FormatTime(time) + (record ? Loc.Tr("  ·  RECORDE!") : Loc.Tr("  ·  recorde ") + FormatTime(PlayerProfile.BestTime(_sim.Level.name)));
                     MatchReward reward = PlayerProfile.RecordResult(_sim.Level, true, stars, _sim.Rules);
                     ClearSaveOfThisLevel();
-                    _endReward.SetText(reward.NewMedal ? "+{0} Ouro do Tempo   +{1} XP   Nova medalha!" : "+{0} Ouro do Tempo   +{1} XP",
+                    _endReward.SetText(Loc.TrAll(reward.NewMedal ? "+{0} Ouro do Tempo   +{1} XP   Nova medalha!" : "+{0} Ouro do Tempo   +{1} XP"),
                                        (float)reward.Gold, (float)reward.Xp);
                     RewardToasts(reward);
                     ClaimDailyIfThisIsIt();   // depois dos outros avisos: o do desafio é o que fica na tela
                     ClaimQuestIfActive();
                 }
-                _endTitle.SetText("VITÓRIA!");
+                _endTitle.SetText(Loc.Tr("VITÓRIA!"));
                 _endTitle.color = Yellow;
-                _endStars.SetText("Estrelas: " + stars + "/3   ·   " + _timeLine);
+                _endStars.SetText(Loc.TrAll("Estrelas: " + stars + "/3   ·   " + _timeLine));
                 if (GameSession.Odyssey != null) { OdysseyVictory(); return; }
-                _endPrimaryLabel.SetText("Modo Livre");
+                _endPrimaryLabel.SetText(Loc.Tr("Modo Livre"));
                 SetPrimary(true, Green);
                 return;
             }
@@ -885,10 +1009,10 @@ namespace ChronoDefense.UI
             if (_sim.FreePlay)
             {
                 // O Modo Livre acabou: a vitória já foi registrada
-                _endTitle.SetText("FIM DO MODO LIVRE");
+                _endTitle.SetText(Loc.Tr("FIM DO MODO LIVRE"));
                 _endTitle.color = Yellow;
-                _endStars.SetText("Você chegou à onda {0}", _sim.WaveNumber);
-                _endReward.SetText("");
+                _endStars.SetText(Loc.Tr("Você chegou à onda {0}"), _sim.WaveNumber);
+                _endReward.SetText(Loc.Tr(""));
                 _endPrimary.gameObject.SetActive(false);
                 return;
             }
@@ -898,10 +1022,10 @@ namespace ChronoDefense.UI
             if (GameSession.Odyssey != null)
             {
                 OdysseyRun run = GameSession.Odyssey;
-                _endTitle.SetText("DERROTA");
+                _endTitle.SetText(Loc.Tr("DERROTA"));
                 _endTitle.color = ArtLibrary.BossRed;
-                _endStars.SetText("A Odisseia acabou na ilha " + (run.Island + 1) + " de " + OdysseyDef.IslandCount);
-                _endReward.SetText("Jogar de novo recomeça da ilha 1");
+                _endStars.SetText(Loc.TrAll("A Odisseia acabou na ilha " + (run.Island + 1) + " de " + OdysseyDef.IslandCount));
+                _endReward.SetText(Loc.Tr("Jogar de novo recomeça da ilha 1"));
                 _endPrimary.gameObject.SetActive(false);
                 // "Jogar de novo" volta para a primeira ilha com as vidas cheias
                 run.Island = 0;
@@ -910,20 +1034,20 @@ namespace ChronoDefense.UI
                 if (first != null) GameSession.SelectedLevel = first;
                 return;
             }
-            _endTitle.SetText("DERROTA");
+            _endTitle.SetText(Loc.Tr("DERROTA"));
             _endTitle.color = ArtLibrary.BossRed;
-            _endStars.SetText("Os inimigos passaram");
+            _endStars.SetText(Loc.Tr("Os inimigos passaram"));
             int cost = ProgressionRules.ContinueCost(_sim.Continues);
             if (_sim.CanContinue)
             {
                 bool afford = PlayerProfile.Data.Gold >= cost;
-                _endReward.SetText("Continuar custa {0} Ouro do Tempo (você tem {1})", (float)cost, (float)PlayerProfile.Data.Gold);
-                _endPrimaryLabel.SetText("Continuar");
+                _endReward.SetText(Loc.Tr("Continuar custa {0} Ouro do Tempo (você tem {1})"), (float)cost, (float)PlayerProfile.Data.Gold);
+                _endPrimaryLabel.SetText(Loc.Tr("Continuar"));
                 SetPrimary(afford, Green);
             }
             else
             {
-                _endReward.SetText(_sim.Rules.NoContinue ? "Este modo não deixa continuar" : "O chefe passou: não dá para continuar");
+                _endReward.SetText(Loc.Tr(_sim.Rules.NoContinue ? "Este modo não deixa continuar" : "O chefe passou: não dá para continuar"));
                 _endPrimary.gameObject.SetActive(false);
             }
         }
@@ -958,16 +1082,16 @@ namespace ChronoDefense.UI
             OdysseyRun run = GameSession.Odyssey;
             if (run.Island + 1 < OdysseyDef.IslandCount)
             {
-                _endTitle.SetText("ILHA " + (run.Island + 1) + " VENCIDA!");
-                _endReward.SetText("Vidas que sobraram: " + _sim.Lives + " · seguem para a próxima ilha");
-                _endPrimaryLabel.SetText("Próxima ilha");
+                _endTitle.SetText(Loc.TrAll("ILHA " + (run.Island + 1) + " VENCIDA!"));
+                _endReward.SetText(Loc.TrAll("Vidas que sobraram: " + _sim.Lives + " · seguem para a próxima ilha"));
+                _endPrimaryLabel.SetText(Loc.Tr("Próxima ilha"));
                 SetPrimary(true, Green);
                 return;
             }
             bool first = PlayerProfile.TryCompleteOdyssey(run.Def.WeekKey, run.Def.RewardGold, run.Def.RewardGems);
-            _endTitle.SetText("ODISSEIA COMPLETA!");
-            _endReward.SetText(first ? "+" + run.Def.RewardGold + " Ouro do Tempo   +" + run.Def.RewardGems + " Gemas"
-                                     : "Já completada nesta semana");
+            _endTitle.SetText(Loc.Tr("ODISSEIA COMPLETA!"));
+            _endReward.SetText(Loc.TrAll(first ? "+" + run.Def.RewardGold + " Ouro do Tempo   +" + run.Def.RewardGems + " Gemas"
+                                     : "Já completada nesta semana"));
             _endPrimary.gameObject.SetActive(false);
             run.Island = 0;   // "Jogar de novo" recomeça a odisseia
             run.Lives = run.Def.StartLives;
@@ -1021,6 +1145,21 @@ namespace ChronoDefense.UI
             _powerBg = new Image[Powers.Count];
             _powerCountLabel = new TMP_Text[Powers.Count];
             _powerToasts = new string[Powers.Count];
+            _powerInfoText = new string[Powers.Count];
+            // tinta da tela por cima do mapa e por baixo dos botões (não pega toque)
+            var tintRect = NewRect("PowerTint", map);
+            Stretch(tintRect);
+            tintRect.SetAsFirstSibling();
+            _screenTint = tintRect.gameObject.AddComponent<Image>();
+            _screenTint.raycastTarget = false;
+            _screenTint.color = Color.clear;
+            _screenTint.enabled = false;
+            // cartão de explicação (botão "!" de cada poder)
+            var info = Panel("PowerInfo", map, Anchor.BottomLeft, new Vector2(20, 262), new Vector2(780, 140), PanelBlue);
+            _powerInfo = info.gameObject;
+            _powerInfoLabel = Label(info, "", 28, TextAlignmentOptions.Left, Anchor.TopLeft, new Vector2(20, -10), new Vector2(740, 120));
+            _powerInfoLabel.textWrappingMode = TextWrappingModes.Normal;
+            _powerInfo.SetActive(false);
             Color[] colors =
             {
                 new Color32(120, 110, 100, 255), new Color32(90, 170, 220, 255), new Color32(230, 120, 40, 255),
@@ -1031,12 +1170,15 @@ namespace ChronoDefense.UI
                 var id = (PowerId)i;
                 _powerCount[i] = PlayerProfile.PowerCount(id);
                 _powerShown[i] = -1;
-                _powerToasts[i] = Powers.Name(id) + "!";
+                _powerToasts[i] = Loc.Tr(Powers.Name(id)) + "!";
                 int index = i;
                 _powerButtons[i] = PillButton(map, "Power" + i, Anchor.BottomLeft, new Vector2(20 + i * 156, 18), new Vector2(146, 84), colors[i], () => OnPower(index), out _powerBg[i]);
                 ButtonText(_powerButtons[i], Powers.ShortName(id), 24);
                 _powerCountLabel[i] = Label((RectTransform)_powerButtons[i].transform, "", 24, TextAlignmentOptions.Right, Anchor.TopRight, new Vector2(-66, -2), new Vector2(60, 30));
                 _powerCountLabel[i].color = Yellow;
+                _powerInfoText[i] = "<b>" + Loc.Tr(Powers.Name(id)) + "</b>\n" + Loc.Tr(Powers.Description(id));
+                var help = RoundButton((RectTransform)_powerButtons[i].transform, "Info", Anchor.TopLeft, new Vector2(-14, 20), 44, Yellow, () => TogglePowerInfo(index), out _);
+                ButtonText(help, "!", 30);
             }
             if (_sim.Rules.NoPowers)
                 for (int i = 0; i < Powers.Count; i++) _powerButtons[i].gameObject.SetActive(false);
@@ -1051,11 +1193,52 @@ namespace ChronoDefense.UI
                 if (_powerCount[i] != _powerShown[i])
                 {
                     _powerShown[i] = _powerCount[i];
-                    _powerCountLabel[i].SetText("×{0}", _powerCount[i]);
+                    _powerCountLabel[i].SetText(Loc.Tr("×{0}"), _powerCount[i]);
                 }
                 bool ok = ready && _powerCount[i] > 0 && _sim.CanUsePower((PowerId)i);
                 if (_powerButtons[i].interactable != ok) _powerButtons[i].interactable = ok;
             }
+        }
+
+        void TogglePowerInfo(int i)
+        {
+            bool show = _powerInfoShown != i || !_powerInfo.activeSelf;
+            _powerInfo.SetActive(show);
+            _powerInfoShown = show ? i : -1;
+            if (!show) return;
+            _powerInfoLabel.SetText(_powerInfoText[i]);
+            _powerInfoTimer = 5f;
+        }
+
+        /// <summary>Clarão/tinta da tela ao usar um poder; a Era do Gelo segura a tela azulada enquanto dura.</summary>
+        void PowerFlash(PowerId p)
+        {
+            switch (p)
+            {
+                case PowerId.FrostAge: _tintColor = new Color(0.55f, 0.85f, 1f, 0.22f); _tintHold = Powers.FrostDuration - 1f; _tintFade = 1f; break;
+                case PowerId.StoneRain: _tintColor = new Color(0.55f, 0.42f, 0.3f, 0.25f); _tintHold = 0.3f; _tintFade = 0.6f; break;
+                case PowerId.Bonfire: _tintColor = new Color(1f, 0.65f, 0.2f, 0.22f); _tintHold = 0.2f; _tintFade = 0.8f; break;
+                case PowerId.WarDrums: _tintColor = new Color(0.9f, 0.2f, 0.15f, 0.18f); _tintHold = 0.15f; _tintFade = 0.6f; break;
+                default: _tintColor = new Color(0.7f, 0.5f, 0.25f, 0.2f); _tintHold = 0.2f; _tintFade = 0.7f; break;
+            }
+            _tintTime = 0f;
+            _screenTint.enabled = true;
+        }
+
+        void UpdatePowerFx(float dt)
+        {
+            if (_powerInfo != null && _powerInfo.activeSelf)
+            {
+                _powerInfoTimer -= dt;
+                if (_powerInfoTimer <= 0f) { _powerInfo.SetActive(false); _powerInfoShown = -1; }
+            }
+            if (_screenTint == null || !_screenTint.enabled) return;
+            _tintTime += dt;
+            float k = _tintTime <= _tintHold ? 1f : 1f - (_tintTime - _tintHold) / _tintFade;
+            if (k <= 0f) { _screenTint.enabled = false; return; }
+            Color c = _tintColor;
+            c.a *= k;
+            _screenTint.color = c;
         }
 
         void OnPower(int i)
@@ -1087,12 +1270,14 @@ namespace ChronoDefense.UI
         /// <summary>Menu pela pausa: guarda a partida (BTD6) para continuar depois no começo desta onda.</summary>
         void PauseRestart()
         {
+            RecordPendingDefeat();   // derrota na tela de fim + pausa também conta (QA 03/12)
             CommitPowers();
             Restart();
         }
 
         void PauseToMenu()
         {
+            RecordPendingDefeat();   // QA 03/12: antes, pausa → menu depois de perder não gravava a derrota
             CommitPowers();
             _game.SaveMatch();
             GoToMenu();
@@ -1104,7 +1289,7 @@ namespace ChronoDefense.UI
             QuestDef q = GameSession.ActiveQuest;   // continua ativa: "Jogar de novo" repete a missão
             if (q == null || _sim.Level.LevelInEra - 1 != q.LevelIndex) return;
             bool first = PlayerProfile.TryCompleteQuest(q);
-            _endReward.SetText(q.Outro);
+            _endReward.SetText(Loc.Tr(q.Outro));
             _endReward.fontSize = 24;
             _endReward.textWrappingMode = TextWrappingModes.Normal;
             Toast(first ? "Missão cumprida: " + q.Title + "!  +" + q.RewardGold + " Ouro do Tempo +" + q.RewardGems + " Gemas"
@@ -1117,7 +1302,12 @@ namespace ChronoDefense.UI
             string key = GameSession.DailyKey;
             GameSession.DailyKey = null;
             if (string.IsNullOrEmpty(key)) return;
-            DailyInfo daily = DailyChallenge.For(System.DateTime.UtcNow);
+            // o dia do desafio é o da chave (partida que atravessa a meia-noite UTC também paga) — QA 03/12
+            System.DateTime day = System.DateTime.UtcNow;
+            if (System.DateTime.TryParseExact(key, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out System.DateTime parsed))
+                day = parsed.AddHours(12);
+            DailyInfo daily = DailyChallenge.For(day);
             if (daily.DayKey != key || daily.LevelIndex != _sim.Level.LevelInEra - 1
                 || daily.Difficulty != _sim.Rules.Difficulty || daily.Mode != _sim.Rules.Mode) return;
             if (PlayerProfile.TryClaimDaily(key, daily.Gold, daily.Gems))
@@ -1126,7 +1316,9 @@ namespace ChronoDefense.UI
 
         void ClearSaveOfThisLevel()
         {
-            if (MatchSave.TryLoadFor(_sim.Level, out _)) MatchSave.Clear();
+            // só apaga a partida salva que é DESTA partida (missão igual; Odisseia não tem save) — QA 03/12
+            if (GameSession.Odyssey != null) return;
+            if (MatchSave.TryLoadFor(_sim.Level, out SavedMatch s) && s.QuestId == (GameSession.QuestId ?? "")) MatchSave.Clear();
         }
 
         void EndRestart()
@@ -1145,7 +1337,7 @@ namespace ChronoDefense.UI
 
         void Toast(string text, float seconds = 2.5f)
         {
-            _toast.SetText(text);
+            _toast.SetText(Loc.Tr(text));
             _toast.gameObject.SetActive(true);
             _toastTimer = seconds;
         }
@@ -1277,7 +1469,7 @@ namespace ChronoDefense.UI
             t.textWrappingMode = TextWrappingModes.NoWrap;
             t.outlineWidth = 0.32f;
             t.outlineColor = Ink;
-            t.SetText(text);
+            t.SetText(Loc.TrAll(text));   // montagem da tela (fora do combate)
             return t;
         }
 
@@ -1299,6 +1491,7 @@ namespace ChronoDefense.UI
             var b = r.gameObject.AddComponent<Button>();
             b.targetGraphic = bg;
             b.onClick.AddListener(onClick);   // delegates criados no carregamento, nunca no loop
+            b.onClick.AddListener(GameAudio.Click);
             return b;
         }
 
@@ -1315,6 +1508,7 @@ namespace ChronoDefense.UI
             var b = r.gameObject.AddComponent<Button>();
             b.targetGraphic = bg;
             b.onClick.AddListener(onClick);
+            b.onClick.AddListener(GameAudio.Click);
             return b;
         }
 

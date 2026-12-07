@@ -94,7 +94,11 @@ namespace ChronoDefense.Data
                     r.LivesFactor = 1.5f; r.CostFactor = 0.85f; r.SpeedFactor = 0.9f; r.Alpha = 0.06f; r.RewardFactor = 0.6f;
                     break;
                 case Difficulty.Hard:
-                    r.LivesFactor = 0.5f; r.CostFactor = 1.08f; r.SpeedFactor = 1.1f; r.Alpha = BalanceFormulas.AlphaHard; r.RewardFactor = 1.6f;
+                    // 03/12 (robô, Era 1): com velocidade ×1,10 e o ouro inicial normal, 12 das 47 derrotas eram nas ondas 1–3
+                    // (dois campeões não seguravam a primeira matilha). Com ×1,05 e +10% de ouro inicial: 74/100 e nenhuma
+                    // derrota nas 3 primeiras ondas — o Difícil fica difícil nos picos e chefes, não no começo.
+                    r.LivesFactor = 0.5f; r.CostFactor = 1.08f; r.SpeedFactor = 1.05f; r.StartGoldFactor = 1.1f;
+                    r.Alpha = BalanceFormulas.AlphaHard; r.RewardFactor = 1.6f;
                     break;
                 case Difficulty.Impossible:
                     r.OneLife = true; r.CostFactor = 1.2f; r.SpeedFactor = 1.1f; r.Alpha = BalanceFormulas.AlphaHard; r.RewardFactor = 2.4f;
@@ -171,7 +175,7 @@ namespace ChronoDefense.Data
             "As regras normais da dificuldade.",
             "Só Caçador e Catapulta.",
             "Muito ouro no começo e nenhuma renda depois. Gaste bem!",
-            "Só Xamã e Guardião.",
+            "Só Xamã e Acampamento.",
             "As ondas vêm uma atrás da outra, sem intervalo.",
             "Metade do ouro inicial e de toda a renda.",
             "Todos os inimigos com o dobro de vida.",

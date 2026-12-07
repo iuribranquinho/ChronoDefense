@@ -301,6 +301,7 @@ namespace ChronoDefense.UI
             var test = MakeButton(panel, "Fase de teste", new Vector2(0f, 0f), new Vector2(26f, 14f), new Vector2(280f, 40f), HubSteel, () => Play(TestLevel));
             test.GetComponentInChildren<TMP_Text>().fontSize = 24f;
             test.interactable = TestLevel != null;
+            test.gameObject.SetActive(Debug.isDebugBuild);   // fase de teste só em build de teste (QA 03/12)
             var quit = MakeButton(panel, "Sair do jogo", new Vector2(1f, 0f), new Vector2(-306f, 14f), new Vector2(280f, 40f), Red, Application.Quit);
             quit.GetComponentInChildren<TMP_Text>().fontSize = 24f;
 
@@ -369,6 +370,7 @@ namespace ChronoDefense.UI
             var b = r.gameObject.AddComponent<Button>();
             b.targetGraphic = rim;
             b.onClick.AddListener(onClick);
+            b.onClick.AddListener(GameAudio.Click);
             var inner = New("Inner", r);
             inner.anchorMin = new Vector2(0.11f, 0.11f);
             inner.anchorMax = new Vector2(0.89f, 0.89f);

@@ -18,7 +18,8 @@ namespace ChronoDefense.Core
     {
         public const int LevelsInPool = 10;
 
-        public static string DayKey(DateTime utc) => utc.ToString("yyyyMMdd");
+        // cultura invariante: em aparelhos com calendário tailandês/árabe a chave mudava e o desafio "igual para todos" não era (QA 03/12)
+        public static string DayKey(DateTime utc) => utc.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
 
         public static DailyInfo For(DateTime utc)
         {

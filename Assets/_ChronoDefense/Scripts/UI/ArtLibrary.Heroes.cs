@@ -83,6 +83,9 @@ namespace ChronoDefense.UI
         public static Texture2D MenuPortrait(int heroId)
         {
             if (_menuPortraits.TryGetValue(heroId, out Texture2D t) && t != null) return t;
+            // 07/12: retrato tirado do modelo 3D (Resources/Sprites/Heroes/HER_NN_Portrait.png), quando o herói já tem um
+            t = Resources.Load<Texture2D>("Sprites/Heroes/HER_" + heroId.ToString("00") + "_Portrait");
+            if (t != null) { _menuPortraits[heroId] = t; return t; }
             HeroLook look = heroId > 1 && heroId < Looks.Length ? Looks[heroId] : default;
             t = heroId > 1 && heroId < Looks.Length
                 ? DrawTexture(128, 128, p => HeroPortraitPixel(p, look))
