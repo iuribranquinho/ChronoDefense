@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chrono Defense · Defenda a história da humanidade</title>
+<meta name="description" content="Chrono Defense é um tower defense histórico para celular. Defenda o tempo com campeões e heróis de cada época, da Pré-História ao futuro.">
+<meta property="og:title" content="Chrono Defense">
+<meta property="og:description" content="Tower defense histórico para celular: 5 eras, 500 fases e 22 heróis da história da humanidade.">
+<meta property="og:image" content="https://iuribranquinho.github.io/ChronoDefense/assets/og.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1C2A4A">
+<link rel="icon" href="favicon.png">
+<style>
+:root{
+  --noite:#1C2A4A; --noite2:#121c33; --aurora:#5FE3C0; --fogo:#F26B1D; --ouro:#F2C14E;
+  --osso:#EDE3CF; --madeira:#4A3222; --texto:#F3EFE6; --suave:#b9c3d6;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--noite2);color:var(--texto);line-height:1.6}
+img{max-width:100%;display:block}
+a{color:var(--aurora)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+h1,h2,h3{line-height:1.15;margin:0 0 .5em}
+h2{font-size:clamp(1.7rem,4vw,2.5rem);color:var(--ouro);text-shadow:0 2px 0 #0006}
+section{padding:72px 0}
+.kicker{text-transform:uppercase;letter-spacing:.14em;font-size:.8rem;color:var(--aurora);font-weight:700;margin-bottom:.4em}
+
+/* topo */
+nav{position:sticky;top:0;z-index:10;background:#121c33e6;backdrop-filter:blur(8px);border-bottom:1px solid #ffffff14}
+nav .wrap{display:flex;align-items:center;gap:20px;height:58px}
+nav .logo{font-weight:900;font-size:1.15rem;color:var(--ouro);text-decoration:none;letter-spacing:.02em;margin-right:auto}
+nav a.l{color:var(--suave);text-decoration:none;font-size:.95rem}
+nav a.l:hover{color:var(--texto)}
+@media (max-width:720px){nav a.l{display:none}}
+
+/* capa */
+.hero{position:relative;min-height:min(92vh,820px);display:flex;align-items:flex-end;
+  background:linear-gradient(180deg,#121c3300 40%,#121c33 100%),url(assets/menu.jpg) center/cover no-repeat}
+.hero .wrap{padding-bottom:64px;width:100%}
+.hero .krog{position:absolute;right:6%;bottom:40px;width:min(30vw,380px);filter:drop-shadow(0 18px 24px #000a);animation:pulo 3.2s ease-in-out infinite}
+@keyframes pulo{50%{transform:translateY(-10px)}}
+@media (max-width:860px){.hero .krog{display:none}}
+.hero .card{max-width:600px;background:#121c33cc;border:1px solid #ffffff1f;border-radius:18px;padding:28px 30px;backdrop-filter:blur(6px)}
+.hero h1{font-size:clamp(2.2rem,6vw,3.6rem);font-weight:900;color:var(--ouro);text-shadow:0 3px 0 #0008}
+.hero p{font-size:1.15rem;margin:.2em 0 1.2em;color:var(--texto)}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:12px;font-weight:800;text-decoration:none;font-size:1rem}
+.btn.verde{background:linear-gradient(#5fd35a,#2f9a2c);color:#fff;box-shadow:0 4px 0 #1d6a1b}
+.btn.borda{border:2px solid #ffffff55;color:var(--texto)}
+.btn.borda:hover{border-color:var(--aurora)}
+.selo{display:inline-block;background:var(--fogo);color:#fff;font-weight:800;font-size:.8rem;padding:4px 10px;border-radius:999px;margin-bottom:12px}
+
+/* números */
+.numeros{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:-34px;position:relative}
+.numeros div{background:var(--noite);border:1px solid #ffffff1a;border-radius:14px;padding:18px;text-align:center}
+.numeros b{display:block;font-size:2rem;color:var(--ouro);font-weight:900}
+.numeros span{color:var(--suave);font-size:.9rem}
+@media (max-width:720px){.numeros{grid-template-columns:repeat(2,1fr)}}
+
+/* história */
+.duas{display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center}
+@media (max-width:860px){.duas{grid-template-columns:1fr}}
+.duas p{color:var(--suave);font-size:1.05rem}
+.moldura{border-radius:18px;overflow:hidden;border:3px solid #6b4a2b;box-shadow:0 18px 40px #0008}
+
+/* campeões */
+.grade{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+@media (max-width:860px){.grade{grid-template-columns:repeat(2,1fr)}}
+.camp{background:linear-gradient(#2a3a5e,#1c2a4a);border:1px solid #ffffff1a;border-radius:16px;padding:18px;text-align:center}
+.camp img{width:150px;margin:0 auto 10px}
+.camp h3{color:var(--osso);font-size:1.15rem;margin-bottom:.2em}
+.camp p{color:var(--suave);font-size:.93rem;margin:0}
+
+/* heróis */
+.herois{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+@media (max-width:760px){.herois{grid-template-columns:1fr}}
+.heroi{display:grid;grid-template-columns:170px 1fr;background:var(--noite);border-radius:18px;overflow:hidden;border:1px solid #ffffff1a}
+.heroi img{width:100%;height:100%;object-fit:cover}
+.heroi img.r3d{object-fit:contain;padding:14px 6px 0;background:radial-gradient(circle at 50% 60%,#F26B1D55,#1C2A4A 70%)}
+.heroi img.r3d.verde{background:radial-gradient(circle at 50% 60%,#5E7A3A88,#1C2A4A 70%)}
+.prox{margin-top:30px;display:grid;grid-template-columns:1fr 1.1fr;gap:28px;align-items:center;background:linear-gradient(135deg,#2E4A9E33,#6B2D6B33);border:1px solid #ffffff1a;border-radius:20px;padding:26px}
+.prox img{filter:drop-shadow(0 14px 18px #0009)}
+.prox h3{color:var(--ouro);font-size:1.4rem}
+.prox p{color:var(--suave);margin:.3em 0}
+@media (max-width:760px){.prox{grid-template-columns:1fr}}
+.heroi div{padding:20px}
+.heroi h3{color:var(--ouro);font-size:1.3rem}
+.heroi .tag{font-size:.8rem;color:var(--aurora);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.heroi p{color:var(--suave);font-size:.95rem;margin:.4em 0}
+.heroi em{color:var(--osso);font-style:normal;font-weight:700}
+@media (max-width:420px){.heroi{grid-template-columns:1fr}.heroi img{height:220px}}
+
+/* eras */
+.eras{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+@media (max-width:900px){.eras{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){.eras{grid-template-columns:1fr}}
+.era{border-radius:16px;padding:20px 18px;min-height:220px;position:relative;color:#fff;box-shadow:inset 0 -60px 60px #0004}
+.era .n{font-size:.8rem;font-weight:800;opacity:.85;letter-spacing:.1em}
+.era h3{font-size:1.2rem;margin:.3em 0}
+.era p{font-size:.9rem;margin:0;opacity:.95}
+.era .st{position:absolute;bottom:14px;left:18px;font-size:.78rem;font-weight:800;background:#0006;padding:3px 9px;border-radius:999px}
+.e1{background:linear-gradient(160deg,#1C2A4A,#2f6b78 60%,#5FE3C0)}
+.e2{background:linear-gradient(160deg,#6B2D6B,#A8692E 60%,#E3B878)}
+.e3{background:linear-gradient(160deg,#2F5A34,#1F8A5B 60%,#A3202F)}
+.e4{background:linear-gradient(160deg,#4A3222,#8a4b2a 60%,#c08a4a)}
+.e5{background:linear-gradient(160deg,#2A2E33,#22a0b0 60%,#22E3F2)}
+.mais{margin-top:22px;color:var(--suave)}
+.mais b{color:var(--osso)}
+
+/* saga */
+.saga-img{max-height:620px;margin:0 auto;filter:drop-shadow(0 20px 30px #0009)}
+
+/* canal */
+.canal{background:linear-gradient(135deg,#2a1640,#1C2A4A);border-radius:22px;padding:36px;display:grid;grid-template-columns:1fr 1fr;gap:30px;align-items:center}
+@media (max-width:760px){.canal{grid-template-columns:1fr;padding:24px}}
+.canal p{color:var(--suave)}
+.btn.yt{background:#e02424;color:#fff;box-shadow:0 4px 0 #8f1414}
+
+footer{border-top:1px solid #ffffff14;padding:34px 0;color:var(--suave);font-size:.9rem}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px 28px;justify-content:space-between}
+footer a{color:var(--suave)}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="logo" href="#">⏳ Chrono Defense</a>
+  <a class="l" href="#jogo">O jogo</a>
+  <a class="l" href="#campeoes">Campeões</a>
+  <a class="l" href="#herois">Heróis</a>
+  <a class="l" href="#eras">Eras</a>
+  <a class="l" href="#canal">Canal</a>
+</div></nav>
+
+<header class="hero">
+  <img class="krog" src="assets/krog3d.webp" alt="Krog, o Primordial, em 3D">
+  <div class="wrap">
+    <div class="card">
+      <span class="selo">Em breve no Google Play</span>
+      <h1>Chrono Defense</h1>
+      <p>Uma força chamada <b>Entropia</b> quer apagar a história da humanidade. Monte suas defesas, resgate heróis lendários e proteja o tempo, da Pré-História ao futuro.</p>
+      <div class="btns">
+        <a class="btn verde" href="#jogo">⚔️ Conheça o jogo</a>
+        <a class="btn borda" href="https://www.youtube.com/@AventurasDeChronosTV">▶ Assista às histórias</a>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="numeros">
+    <div><b>5</b><span>eras da história</span></div>
+    <div><b>500</b><span>fases na campanha</span></div>
+    <div><b>50</b><span>chefes históricos</span></div>
+    <div><b>22</b><span>heróis para resgatar</span></div>
+  </div>
+</div>
+
+<section id="jogo">
+  <div class="wrap duas">
+    <div>
+      <div class="kicker">Tower defense histórico</div>
+      <h2>O tempo está sendo devorado</h2>
+      <p>A Entropia corrompe as ameaças reais de cada época, como feras gigantes, impérios, pragas e máquinas de guerra, e as lança contra o Núcleo Cronológico, o coração do tempo.</p>
+      <p>Posicione seus campeões em qualquer lugar fora do caminho, evolua cada um por três rotas diferentes e segure as ondas de inimigos. A cada 10 fases surge um chefe histórico. Vença e você pode libertar uma figura lendária que estava presa pela Entropia.</p>
+      <p>Visual 3D estilizado, partidas rápidas para o celular e uma aventura luminosa, com humor leve e sem sangue: os inimigos se desfazem em areia do tempo.</p>
+    </div>
+    <div class="moldura"><img src="assets/era1_3d.jpg" alt="Krog e Gara, os heróis da Pré-História, em 3D" loading="lazy"></div>
+  </div>
+</section>
+
+<section id="campeoes" style="background:#16213d">
+  <div class="wrap">
+    <div class="kicker">Era 1 · Pré-História</div>
+    <h2>Seus primeiros campeões</h2>
+    <p style="color:var(--suave);max-width:640px;margin-bottom:28px">Cada campeão tem seu jeito de lutar. Combine os quatro para segurar a manada.</p>
+    <div class="grade">
+      <div class="camp"><img src="assets/marksman.webp" alt="Ícone do Caçador" loading="lazy"><h3>Caçador</h3><p>Arremessa lanças de longe, rápido e preciso.</p></div>
+      <div class="camp"><img src="assets/launcher.webp" alt="Ícone da Catapulta de Pedra" loading="lazy"><h3>Catapulta de Pedra</h3><p>Pedras pesadas que acertam grupos inteiros.</p></div>
+      <div class="camp"><img src="assets/alchemist.webp" alt="Ícone do Xamã" loading="lazy"><h3>Xamã</h3><p>Domina o fogo e queima quem passar.</p></div>
+      <div class="camp"><img src="assets/guard.webp" alt="Ícone do Guardião" loading="lazy"><h3>Guardião</h3><p>Chama soldados que seguram os inimigos no caminho.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="herois">
+  <div class="wrap">
+    <div class="kicker">Resgate figuras lendárias</div>
+    <h2>Heróis da história</h2>
+    <p style="color:var(--suave);max-width:680px;margin-bottom:28px">Cada herói transforma uma conquista real da humanidade em poder no campo de batalha. Os dois primeiros vêm da Pré-História:</p>
+    <div class="herois">
+      <div class="heroi">
+        <img class="r3d" src="assets/krog3d.webp" alt="Krog, o Primordial, em 3D" loading="lazy">
+        <div>
+          <span class="tag">Resgatado na fase 10</span>
+          <h3>Krog, o Primordial</h3>
+          <p>O caçador que dominou o fogo e a caça em grupo.</p>
+          <p>Habilidade: <em>Caça Coordenada de Fogo</em>. Lança um círculo de chamas no caminho, e quanto mais inimigos dentro, mais forte ele fica.</p>
+        </div>
+      </div>
+      <div class="heroi">
+        <img class="r3d verde" src="assets/gara3d.webp" alt="Gara, a Guardiã do Neolítico, em 3D" loading="lazy">
+        <div>
+          <span class="tag">Resgatada na fase 60</span>
+          <h3>Gara, a Guardiã do Neolítico</h3>
+          <p>A primeira agricultora, que plantou a semente das cidades.</p>
+          <p>Habilidade: <em>Raízes do Sedentarismo</em>. Espinhos brotam do chão, atordoam os primeiros inimigos e ferem quem insistir em passar.</p>
+        </div>
+      </div>
+    </div>
+    <p class="mais">Nas próximas eras você vai encontrar <b>Hammur-Abi</b>, o Juiz Supremo; o <b>Trino Socrático</b>; <b>Alexandros</b>, o Conquistador Solar; <b>Imperator Julius</b>; <b>Karolus</b>, o Paladino Imperial; <b>Temüjin</b>, o Flagelo das Estepes; <b>Jehanne</b>, a Donzela de Fogo, e muitos outros.</p>
+  </div>
+</section>
+
+<section id="eras" style="background:#16213d">
+  <div class="wrap">
+    <div class="kicker">Uma viagem pelo tempo</div>
+    <h2>Cinco eras, 500 fases</h2>
+    <p style="color:var(--suave);max-width:680px;margin-bottom:28px">Veja a humanidade evoluir enquanto você joga: da pedra lascada ao bronze, ao aço, ao vapor e ao neon.</p>
+    <div class="eras">
+      <div class="era e1"><span class="n">ERA 1</span><h3>Pré-História</h3><p>Tundra, savana e cavernas. Mamutes e feras gigantes.</p><span class="st">Disponível no lançamento</span></div>
+      <div class="era e2"><span class="n">ERA 2</span><h3>Antiguidade</h3><p>Desertos, templos e impérios de bronze.</p><span class="st">Em breve</span></div>
+      <div class="era e3"><span class="n">ERA 3</span><h3>Idade Média</h3><p>Florestas, castelos e cercos de pedra.</p><span class="st">Em breve</span></div>
+      <div class="era e4"><span class="n">ERA 4</span><h3>Idade Moderna</h3><p>Oficinas, navegações e invenções.</p><span class="st">Em breve</span></div>
+      <div class="era e5"><span class="n">ERA 5</span><h3>Contemporânea &amp; Futuro</h3><p>Aço, neon e uma última batalha na Lua.</p><span class="st">Em breve</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap duas">
+    <img class="saga-img" src="assets/saga.webp" alt="Mapa da saga da Era 1, com as fases da mata até a tundra" loading="lazy">
+    <div>
+      <div class="kicker">Mapa da saga</div>
+      <h2>Do primeiro passo ao covil do chefe</h2>
+      <p>A Era 1 começa na mata, atravessa a savana, o deserto e o planalto e termina na tundra gelada, onde o Mamute-Lanudo Alfa tomou a caverna do Krog.</p>
+      <p>Ganhe até três estrelas em cada fase, volte para melhorar sua defesa e prepare-se para o primeiro grande resgate do jogo.</p>
+    </div>
+  </div>
+</section>
+
+<section id="canal">
+  <div class="wrap">
+    <div class="canal">
+      <div>
+        <div class="kicker">Aventuras de Chronos</div>
+        <h2>A origem de cada herói, em vídeo</h2>
+        <p>No nosso canal do YouTube contamos, em animações 3D, como cada herói de Chrono Defense entrou para a história. Comece pelo primeiro: Krog e a descoberta do fogo.</p>
+        <a class="btn yt" href="https://www.youtube.com/@AventurasDeChronosTV">▶ Inscreva-se no canal</a>
+      </div>
+      <a href="https://www.youtube.com/@AventurasDeChronosTV"><img class="moldura" src="assets/ep01.jpg" alt="Miniatura do episódio 1: O primeiro herói" loading="lazy"></a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Aventuras de Chronos · Chrono Defense</span>
+    <span><a href="privacidade.html">Política de Privacidade</a> · <a href="https://www.youtube.com/@AventurasDeChronosTV">YouTube</a></span>
+  </div>
+</footer>
+
+</body>
+</html>
